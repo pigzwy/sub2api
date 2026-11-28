@@ -1,0 +1,121 @@
+/* ============================================================================
+ * 方案 B+（「纸·墨·金」极简版）全局交互语义覆写层
+ *
+ * 刻意独立于 style.css（不含 @tailwind 指令），并在 main.ts 中于 style.css 之后引入：
+ * 1. 确保输出顺序严格位于 Tailwind 全部基础类与变体类（peer-checked: / dark: / hover:）之后；
+ * 2. 避免 Tailwind v3 在处理 style.css 内 @apply 时把复合选择器克隆进 .card / .btn-* 等类。
+ * ============================================================================ */
+
+/* 1. 上游模板裸写 bg-primary-500/600 text-white 的交互按钮：
+      浅色暖炭墨实心配暖白字，深色纯白实心配深墨字（明暗 AAA 对比度，与官网 CTA 同源，不与告警黄混淆）。 */
+:is(button, a).bg-primary-600.text-white,
+:is(button, a).bg-primary-500.text-white {
+  background-color: #201f1a;
+  color: #fafaf8;
+}
+
+:is(button, a).bg-primary-600.text-white:hover:not(:disabled),
+:is(button, a).bg-primary-500.text-white:hover:not(:disabled) {
+  background-color: #33312a;
+  color: #fafaf8;
+}
+
+.dark :is(button, a).bg-primary-600.text-white,
+.dark :is(button, a).bg-primary-500.text-white {
+  background-color: #f8fafc;
+  color: #0a0f1a;
+}
+
+.dark :is(button, a).bg-primary-600.text-white:hover:not(:disabled),
+.dark :is(button, a).bg-primary-500.text-white:hover:not(:disabled) {
+  background-color: #ffffff;
+  color: #0a0f1a;
+}
+
+/* 2. 暗色纯白主按钮内写死 text-white / border-white 的加载转圈或图标（8/8 处全覆盖），自动反色为深墨色防隐身 */
+.dark .btn-primary .text-white,
+.dark :is(button, a).bg-primary-600.text-white .text-white,
+.dark :is(button, a).bg-primary-500.text-white .text-white {
+  color: #0a0f1a;
+}
+
+.dark .btn-primary .border-white,
+.dark :is(button, a).bg-primary-600.text-white .border-white,
+.dark :is(button, a).bg-primary-500.text-white .border-white {
+  border-color: #0a0f1a;
+}
+
+.dark .btn-primary .border-white.border-t-transparent,
+.dark :is(button, a).bg-primary-600.text-white .border-white.border-t-transparent,
+.dark :is(button, a).bg-primary-500.text-white .border-white.border-t-transparent {
+  border-top-color: transparent;
+}
+
+/* 3. 全量按钮胶囊开关（10 处带 role="switch" + 66 处未写 role="switch" 的圆角胶囊开关，如账号调度、弹窗与密钥开关） */
+:is(button[role='switch'], button.rounded-full:not(.text-white)):is(.bg-primary-600, .bg-primary-500) {
+  background-color: #201f1a;
+}
+
+:is(button[role='switch'], button.rounded-full:not(.text-white)):is(.bg-primary-600, .bg-primary-500):hover:not(:disabled) {
+  background-color: #33312a;
+}
+
+.dark :is(button[role='switch'], button.rounded-full:not(.text-white)):is(.bg-primary-600, .bg-primary-500) {
+  background-color: #f8fafc;
+}
+
+.dark :is(button[role='switch'], button.rounded-full:not(.text-white)):is(.bg-primary-600, .bg-primary-500):hover:not(:disabled) {
+  background-color: #ffffff;
+}
+
+.dark :is(button[role='switch'], button.rounded-full:not(.text-white)):is(.bg-primary-600, .bg-primary-500) > span.bg-white {
+  background-color: #0a0f1a;
+}
+
+/* 4. 复选框实现的 peer-checked 胶囊开关与自绘勾选框（ProfileBalanceNotifyCard / SettingsView / UserAllowedGroupsModal）
+      同时以标签选择器提升优先级并在 Tailwind 变体类之后输出，避免被 peer-checked:bg-primary-* 或 peer-checked:dark:border-* 反盖。 */
+input.peer:checked ~ div.peer-checked\:bg-primary-600,
+input.peer:checked ~ div.peer-checked\:bg-primary-500 {
+  background-color: #201f1a;
+  border-color: #201f1a;
+}
+
+.dark input.peer:checked ~ div.peer-checked\:bg-primary-600,
+.dark input.peer:checked ~ div.peer-checked\:bg-primary-500 {
+  background-color: #f8fafc;
+  border-color: #f8fafc;
+}
+
+.dark input.peer:checked ~ div.peer-checked\:bg-primary-600.after\:bg-white::after,
+.dark input.peer:checked ~ div.peer-checked\:bg-primary-500.after\:bg-white::after {
+  background-color: #0a0f1a;
+  border-color: #0a0f1a;
+}
+
+.dark input.peer:checked ~ div.peer-checked\:bg-primary-600 .text-white,
+.dark input.peer:checked ~ div.peer-checked\:bg-primary-500 .text-white {
+  color: #0a0f1a;
+}
+
+/* 5. 步骤圆点、自绘勾选圆点与选中角标等非按钮实心主色块（消除白字压 #d49217 仅 2.65:1 对比度缺陷） */
+:is(div, span).bg-primary-600.text-white,
+:is(div, span).bg-primary-500.text-white {
+  background-color: #201f1a;
+  color: #fafaf8;
+}
+
+:is(div, span).border-primary-500.bg-primary-500.text-white,
+:is(div, span).border-primary-600.bg-primary-600.text-white {
+  border-color: #201f1a;
+}
+
+.dark :is(div, span).bg-primary-600.text-white,
+.dark :is(div, span).bg-primary-500.text-white {
+  background-color: #f8fafc;
+  color: #0a0f1a;
+}
+
+.dark :is(div, span).border-primary-500.bg-primary-500.text-white,
+.dark :is(div, span).border-primary-600.bg-primary-600.text-white {
+  border-color: #f8fafc;
+}

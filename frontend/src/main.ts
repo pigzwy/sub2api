@@ -9,6 +9,7 @@ import { isIOSDevice } from '@/utils/device'
 // 全站的数字、货币符号和拉丁字符用 Plus Jakarta Sans（仅打包 latin 子集）；它不含中文，中文回落到系统字体。
 import './styles/fonts.css'
 import './style.css'
+import './styles/theme-overrides.css'
 
 const publicSettingsBootstrapTimeoutMs = 2500
 

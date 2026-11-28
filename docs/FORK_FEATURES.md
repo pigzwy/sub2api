@@ -45,7 +45,7 @@ v0.2.3 采用上游 `236_group_model_allowlist_repair.sql` 修复旧列残留或
 
 ## 功能一览
 
-2026-11-28 全站界面主题统一为与官网（`web-pigcoder`）及 Studio（`pig-studio`）同源的极简「纸·墨·金」方案 B+：移除全局黄绿 `bg-mesh-gradient` 雾底、明黄 `shadow-glow` 与双色渐变按钮；画布与卡片对齐浅色暖纸（`#fafaf8` / 侧栏 `#f3f2ee` / 暖边 `#e7e5e0`）与深色黑曜午夜蓝（`#0a0f1a` / 侧栏 `#070b14` / 卡片 `#101724` / 边框 `#1f2b40`）；`gray` 仅暖化 `50–300` 保留 `400–950` 原冷灰；`primary` 浅/深底（`50/100/200/700/900/950`）改为暖石与深海中性以与 `amber` 告警语义完全分离，主按钮与 `role="switch"` 通用开关采用浅色暖炭墨（`#201f1a`）/ 深色纯白反色（`#f8fafc` + `#0a0f1a`，含暗色按钮内 `.text-white` / `.border-white` 加载转圈自动反色），侧栏激活态保留左侧 `3px` 琥珀金锚点；同步修复 `DataTable.vue`、`SettingsView.vue`、`RelayPulseMatrix.vue`、`AliyunCaptchaWidget.vue` 中写死的暗灰 RGB 色差。字体保持 `Plus Jakarta Sans Variable` + `JetBrains Mono Variable`，并在 `style.css` 补齐 `.stat-value` 等全局 `tabular-nums` 与等宽关闭连字（`font-variant-ligatures: none`）。主要改动集中在 `frontend/tailwind.config.js`、`frontend/src/style.css`、`frontend/src/styles/onboarding.css`、`frontend/src/components/common/DataTable.vue` 及少量视图硬编码，合并上游时注意保留 `style.css` 末尾的按钮/开关/转圈覆盖规则与 `DataTable.vue` 的 sticky 列背景色值。
+2026-11-28 全站界面主题统一为与官网（`web-pigcoder`）及 Studio（`pig-studio`）同源的极简「纸·墨·金」方案 B+：移除全局黄绿 `bg-mesh-gradient` 雾底、明黄 `shadow-glow` 与双色渐变按钮；画布与卡片对齐浅色暖纸（`#fafaf8` / 侧栏 `#f3f2ee` / 暖边 `#e7e5e0`）与深色黑曜午夜蓝（`#0a0f1a` / 侧栏 `#070b14` / 卡片 `#101724` / 边框 `#1f2b40`）；`gray` 仅暖化 `50–300` 保留 `400–950` 原冷灰；`primary` 浅/深底（`50/100/200/700/900/950`）改为暖石与深海中性以与 `amber` 告警语义完全分离，主按钮、全量胶囊开关（含未带 `role="switch"` 的圆角胶囊按钮与 `peer-checked:` 复选框开关）及步骤/勾选圆点采用浅色暖炭墨（`#201f1a`）/ 深色纯白反色（`#f8fafc` + `#0a0f1a`，含暗色按钮内 `.text-white` / `.border-white` 加载转圈自动反色），侧栏激活态保留左侧 `3px` 琥珀金锚点；同步修复 `DataTable.vue`、`SettingsView.vue`、`RelayPulseMatrix.vue`、`AliyunCaptchaWidget.vue` 中写死的暗灰 RGB 色差。字体保持 `Plus Jakarta Sans Variable` + `JetBrains Mono Variable`，并在 `style.css` 补齐 `.stat-value` 等全局 `tabular-nums` 与等宽关闭连字（`font-variant-ligatures: none`）。主要改动集中在 `frontend/tailwind.config.js`、`frontend/src/style.css`、`frontend/src/styles/theme-overrides.css`、`frontend/src/styles/onboarding.css`、`frontend/src/components/common/DataTable.vue` 及少量视图硬编码，合并注意见文末「上游合并冲突高发点」第 8 项。
 
 2026-11-26 全站的数字、货币符号和拉丁字符改用 Plus Jakarta Sans，等宽代码与终端改用
 JetBrains Mono，中文仍用系统字体；表格统一启用等宽数字，并补充明暗对比度与首屏字体
@@ -1288,6 +1288,11 @@ iframe 内嵌 `https://www.pigcode.ai/status.html?embed=1`，后台与官网看�
    - `openai_gateway_usage.go`：上游把计费取数收进 `OpenAIUsage.billingUsageTokens()`，二开的三个音频 token 字段须留在该函数内，否则 Realtime 音频不再按音频单价计费。
    - `Account.ApplyHeaderOverrides` 等上游改签名的方法：二开独有的调用点（Realtime 代理、Realtime 账号测试、Grok 视频转存）不会出现文本冲突，只会编译失败，需逐处补参数。
    - `go.mod` 的 `github.com/google/subcommands`：`go mod tidy` 会删掉它，但 `cmd/server` 的 `go generate`（wire）需要它，保留。
+
+8. **全局「纸·墨·金」主题令牌与覆写层**（2026-11-28 引入）：
+   - `frontend/tailwind.config.js`：重定义了 `primary`（浅/深面中性暖石与深海灰蓝）、`gray.50-300`（仅浅阶暖化，`400-950` 保持 Tailwind 原冷灰）、`dark`（`#0a0f1a` / `#070b14` / `#101724` / `#1f2b40`）以及 `mesh-gradient: 'none'`、`shadow-glow` 去黄。上游若新增颜色或动画，合并时应保留上述色板与去黄设置。
+   - `frontend/src/styles/theme-overrides.css`（由 `frontend/src/main.ts` 在 `style.css` 之后单独引入）：包含全站方案 B+ 交互覆写区（裸写 `bg-primary-500/600 text-white` 的主按钮、带/不带 `role="switch"` 的全部圆角胶囊开关、`peer-checked:` 复选框开关、暗色纯白主按钮内 `.text-white` / `.border-white` 加载转圈，以及步骤圆点/勾选圆点反色）。**必须保持独立文件并在 `style.css` 之后引入**，确保输出严格位于 Tailwind 变体类之后且不被 `style.css` 内的 `@apply` 克隆膨胀；合并上游改动 `main.ts` 时保留该 `import` 即可。
+   - `frontend/src/components/common/DataTable.vue`：固定列（`.sticky-col` / `.sticky-header-cell`）背景与移动端卡片统一为 `#ffffff` / `#fafaf8`（浅色）与 `#101724` / `#162033`（深色），避免与表体产生两段色差；另有少量视图暗色硬编码（`styles/onboarding.css`、`SettingsView.vue`、`RelayPulseMatrix.vue`、`AliyunCaptchaWidget.vue`）按同色板对齐。
 
 **Go 版本升级必查 Dockerfile**：上游 v0.1.177 把 `backend/go.mod` 升到 1.26.6、四处 workflow 断言也同步改了，**但漏了三个 Dockerfile**（根 `Dockerfile`、`deploy/Dockerfile`、`backend/Dockerfile`），它们仍钉在 `golang:1.26.5-alpine`。官方 golang 镜像设了 `GOTOOLCHAIN=local`，容器里的 Go 低于 go.mod 要求时不会自动下载工具链，直接报 `go.mod requires go >= 1.26.6 (running go 1.26.5; GOTOOLCHAIN=local)`，镜像构建在 `go mod download` 一步失败。本分支已在 2026-08-15 修正为 1.26.6。
 注意上游 `DEV_GUIDE.md` 的升级指引只列了 go.mod 与四处 workflow 断言，**没有提 Dockerfile**——这正是它自己翻车的原因。合并任何带 Go 版本变更的上游代码时，务必执行：
