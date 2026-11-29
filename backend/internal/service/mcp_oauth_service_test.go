@@ -286,6 +286,178 @@ func TestMCPOAuthAuthorizationRequiresPKCEResourceAndRegisteredRedirect(t *testi
 	require.Empty(t, f.r.grants)
 }
 
+func TestMCPOAuthSupportedScopesReturnsFreshCopy(t *testing.T) {
+	scopes := MCPOAuthSupportedScopes()
+	require.Equal(t, []string{MCPOAuthScope, MCPOAuthWriteScope}, scopes)
+	scopes[0] = "mutated"
+	require.Equal(t, []string{MCPOAuthScope, MCPOAuthWriteScope}, MCPOAuthSupportedScopes())
+}
+
+func TestMCPOAuthWriteScopeConsentDowngradeAndRefreshBoundaries(t *testing.T) {
+	t.Run("backward compatible omitted and default read-only scopes", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			reqScope string
+			readOnly *bool
+		}{
+			{"omitted scope default read-only", "", nil},
+			{"mcp scope default read-only", MCPOAuthScope, nil},
+			{"mcp scope explicit read-only", MCPOAuthScope, boolPtr(true)},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				f := newMCPOAuthFixture(t)
+				f.authorize.Scope = tc.reqScope
+				preview, err := f.s.Preview(context.Background(), 7, f.authorize, mcpTestResource)
+				require.NoError(t, err)
+				require.Equal(t, MCPOAuthScope, preview.Scope)
+
+				codeInput := f.code(t, "", tc.readOnly)
+				tokens, err := f.s.Token(context.Background(), codeInput, mcpTestResource)
+				require.NoError(t, err)
+				require.Equal(t, MCPOAuthScope, tokens.Scope)
+
+				principal, err := f.s.Authenticate(context.Background(), tokens.AccessToken)
+				require.NoError(t, err)
+				require.True(t, principal.ReadOnly)
+
+				refreshed, err := f.s.Token(context.Background(), MCPOAuthTokenInput{
+					GrantType:    "refresh_token",
+					ClientID:     f.client.ClientID,
+					RefreshToken: tokens.RefreshToken,
+				}, mcpTestResource)
+				require.NoError(t, err)
+				require.Equal(t, MCPOAuthScope, refreshed.Scope)
+			})
+		}
+	})
+
+	t.Run("write scope approved as read-write returns mcp:write across exchange and refresh", func(t *testing.T) {
+		f := newMCPOAuthFixture(t)
+		f.authorize.Scope = "  " + MCPOAuthWriteScope + "  "
+		preview, err := f.s.Preview(context.Background(), 7, f.authorize, mcpTestResource)
+		require.NoError(t, err)
+		require.Equal(t, MCPOAuthWriteScope, preview.Scope)
+
+		readOnly := false
+		codeInput := f.code(t, MCPScopeUser, &readOnly)
+		codeInput.Scope = MCPOAuthWriteScope
+		tokens, err := f.s.Token(context.Background(), codeInput, mcpTestResource)
+		require.NoError(t, err)
+		require.Equal(t, MCPOAuthWriteScope, tokens.Scope)
+
+		principal, err := f.s.Authenticate(context.Background(), tokens.AccessToken)
+		require.NoError(t, err)
+		require.False(t, principal.ReadOnly)
+
+		refreshed, err := f.s.Token(context.Background(), MCPOAuthTokenInput{
+			GrantType:    "refresh_token",
+			ClientID:     f.client.ClientID,
+			RefreshToken: tokens.RefreshToken,
+			Scope:        MCPOAuthWriteScope,
+		}, mcpTestResource)
+		require.NoError(t, err)
+		require.Equal(t, MCPOAuthWriteScope, refreshed.Scope)
+
+		refreshedOmitted, err := f.s.Token(context.Background(), MCPOAuthTokenInput{
+			GrantType:    "refresh_token",
+			ClientID:     f.client.ClientID,
+			RefreshToken: refreshed.RefreshToken,
+		}, mcpTestResource)
+		require.NoError(t, err)
+		require.Equal(t, MCPOAuthWriteScope, refreshedOmitted.Scope)
+	})
+
+	t.Run("write scope downgraded to read-only enforces read-only and blocks refresh escalation", func(t *testing.T) {
+		for _, tc := range []struct {
+			name          string
+			readOnly      *bool
+			exchangeScope string
+		}{
+			{"explicit read-only with exchange write scope", boolPtr(true), MCPOAuthWriteScope},
+			{"default nil read-only with omitted exchange scope", nil, ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				f := newMCPOAuthFixture(t)
+				f.authorize.Scope = MCPOAuthWriteScope
+				preview, err := f.s.Preview(context.Background(), 7, f.authorize, mcpTestResource)
+				require.NoError(t, err)
+				require.Equal(t, MCPOAuthWriteScope, preview.Scope)
+
+				codeInput := f.code(t, MCPScopeUser, tc.readOnly)
+				codeInput.Scope = tc.exchangeScope
+				tokens, err := f.s.Token(context.Background(), codeInput, mcpTestResource)
+				require.NoError(t, err)
+				require.Equal(t, MCPOAuthScope, tokens.Scope)
+
+				principal, err := f.s.Authenticate(context.Background(), tokens.AccessToken)
+				require.NoError(t, err)
+				require.True(t, principal.ReadOnly)
+
+				for _, escalatedScope := range []string{MCPOAuthWriteScope, " " + MCPOAuthWriteScope + " "} {
+					_, err = f.s.Token(context.Background(), MCPOAuthTokenInput{
+						GrantType:    "refresh_token",
+						ClientID:     f.client.ClientID,
+						RefreshToken: tokens.RefreshToken,
+						Scope:        escalatedScope,
+					}, mcpTestResource)
+					requireMCPOAuthError(t, err, "invalid_scope")
+					var oauthErr *MCPOAuthError
+					require.ErrorAs(t, err, &oauthErr)
+					require.Equal(t, "Refresh scope exceeds granted permissions", oauthErr.Description)
+				}
+
+				// Rejected refresh scope must not consume or revoke the valid refresh token.
+				refreshed, err := f.s.Token(context.Background(), MCPOAuthTokenInput{
+					GrantType:    "refresh_token",
+					ClientID:     f.client.ClientID,
+					RefreshToken: tokens.RefreshToken,
+					Scope:        MCPOAuthScope,
+				}, mcpTestResource)
+				require.NoError(t, err)
+				require.Equal(t, MCPOAuthScope, refreshed.Scope)
+			})
+		}
+	})
+
+	t.Run("invalid scopes are rejected in preview decide and token", func(t *testing.T) {
+		for _, badScope := range []string{"mcp admin", "mcp mcp:write", "write", "mcp mcp", "MCP:WRITE"} {
+			t.Run(badScope, func(t *testing.T) {
+				f := newMCPOAuthFixture(t)
+				badAuth := f.authorize
+				badAuth.Scope = badScope
+
+				_, err := f.s.Preview(context.Background(), 7, badAuth, mcpTestResource)
+				requireMCPOAuthError(t, err, "invalid_scope")
+
+				_, err = f.s.Decide(context.Background(), 7, MCPOAuthConsentInput{
+					Authorization: badAuth,
+					Approved:      true,
+					Scope:         MCPScopeUser,
+				}, mcpTestResource)
+				requireMCPOAuthError(t, err, "invalid_scope")
+
+				codeInput := f.code(t, "", nil)
+				codeInput.Scope = badScope
+				_, err = f.s.Token(context.Background(), codeInput, mcpTestResource)
+				requireMCPOAuthError(t, err, "invalid_scope")
+
+				// Code must remain unconsumed after syntax rejection.
+				codeInput.Scope = ""
+				tokens, err := f.s.Token(context.Background(), codeInput, mcpTestResource)
+				require.NoError(t, err)
+
+				_, err = f.s.Token(context.Background(), MCPOAuthTokenInput{
+					GrantType:    "refresh_token",
+					ClientID:     f.client.ClientID,
+					RefreshToken: tokens.RefreshToken,
+					Scope:        badScope,
+				}, mcpTestResource)
+				requireMCPOAuthError(t, err, "invalid_scope")
+			})
+		}
+	})
+}
+
 func TestMCPOAuthCodeBindingFailuresDoNotConsumeCode(t *testing.T) {
 	for _, name := range []string{"client", "redirect", "resource", "missing resource", "verifier"} {
 		t.Run(name, func(t *testing.T) {

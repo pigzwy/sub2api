@@ -175,7 +175,7 @@ func TestMCPOAuthHandlerMetadataRawAndHostIndependent(t *testing.T) {
 		require.NotContains(t, body, "data")
 		require.NotContains(t, body, "code")
 		require.NotContains(t, rec.Body.String(), "attacker")
-		require.Equal(t, []any{"mcp"}, body["scopes_supported"])
+		require.Equal(t, []any{"mcp", "mcp:write"}, body["scopes_supported"])
 		if auth {
 			require.Equal(t, "https://api.example.com", body["issuer"])
 			require.Equal(t, "https://platform.example.com/oauth/mcp/authorize", body["authorization_endpoint"])
@@ -359,6 +359,79 @@ func TestMCPOAuthHandlerPreviewFrontendContract(t *testing.T) {
 	h.Preview(c)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	require.Equal(t, 1, repo.reads, "reject duplicate parameters before service access")
+}
+
+func TestMCPOAuthHandlerPreviewScopeContract(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		scope     string
+		omitScope bool
+		wantScope string
+		wantCode  int
+	}{
+		{name: "omitted scope defaults to mcp", omitScope: true, wantScope: service.MCPOAuthScope, wantCode: http.StatusOK},
+		{name: "explicit mcp scope", scope: service.MCPOAuthScope, wantScope: service.MCPOAuthScope, wantCode: http.StatusOK},
+		{name: "explicit mcp:write scope", scope: service.MCPOAuthWriteScope, wantScope: service.MCPOAuthWriteScope, wantCode: http.StatusOK},
+		{name: "unknown combined scope", scope: "mcp admin", wantCode: http.StatusBadRequest},
+		{name: "multiple supported scopes", scope: "mcp mcp:write", wantCode: http.StatusBadRequest},
+		{name: "unsupported write scope", scope: "write", wantCode: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, repo, _, _ := newHandlerMCPFixture(t)
+			input := handlerMCPAuthorization(repo.clientID)
+			query := url.Values{
+				"response_type":         {input.ResponseType},
+				"client_id":             {input.ClientID},
+				"redirect_uri":          {input.RedirectURI},
+				"state":                 {input.State},
+				"code_challenge":        {input.CodeChallenge},
+				"code_challenge_method": {input.CodeChallengeMethod},
+				"resource":              {input.Resource},
+			}
+			if !tc.omitScope {
+				query.Set("scope", tc.scope)
+			}
+			c, rec := handlerMCPContext(t, http.MethodGet, "/user/mcp/authorize?"+query.Encode(), "", "")
+			handlerMCPSubject(c, service.RoleUser)
+			h.Preview(c)
+			require.Equal(t, tc.wantCode, rec.Code, rec.Body.String())
+			require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+			if tc.wantCode == http.StatusOK {
+				data := handlerMCPJSON(t, rec)["data"].(map[string]any)
+				require.Equal(t, tc.wantScope, data["scope"])
+			}
+			require.Zero(t, repo.writes)
+		})
+	}
+}
+
+func TestMCPOAuthHandlerDecideRespectsReadOnlyWhenWriteScopeRequested(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		readOnly *bool
+	}{
+		{name: "explicit read-only", readOnly: boolPtr(true)},
+		{name: "default nil read-only", readOnly: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, repo, _, _ := newHandlerMCPFixture(t)
+			authInput := handlerMCPAuthorization(repo.clientID)
+			authInput.Scope = service.MCPOAuthWriteScope
+			input := service.MCPOAuthConsentInput{
+				Authorization: authInput,
+				Approved:      true,
+				Scope:         service.MCPScopeUser,
+				ReadOnly:      tc.readOnly,
+			}
+			c, rec := handlerMCPContext(t, http.MethodPost, "/user/mcp/authorize", handlerMCPBody(t, input), "application/json")
+			handlerMCPSubject(c, service.RoleUser)
+			h.Decide(c)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			require.Equal(t, 1, repo.writes)
+			require.NotNil(t, repo.grant)
+			require.True(t, repo.grant.ReadOnly)
+		})
+	}
 }
 
 func TestMCPOAuthHandlerAdminDecisionGatesBeforePersistence(t *testing.T) {
