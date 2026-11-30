@@ -228,6 +228,21 @@ func issueMCPRouteOAuthToken(t *testing.T, oauth *service.MCPOAuthService, resou
 	return tokens.AccessToken
 }
 
+type mcpOAuthRouteAPIKeyRepo struct {
+	mcpRouteAPIKeyRepo
+	mu      sync.Mutex
+	created []*service.APIKey
+}
+
+func (r *mcpOAuthRouteAPIKeyRepo) Create(_ context.Context, key *service.APIKey) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key.ID = int64(100 + len(r.created) + 1)
+	copy := *key
+	r.created = append(r.created, &copy)
+	return nil
+}
+
 type mcpOAuthRouteStepUpCache struct{ service.TotpCache }
 
 func (mcpOAuthRouteStepUpCache) HasStepUpGrant(_ context.Context, _ int64, session string) (bool, error) {
@@ -262,7 +277,7 @@ func newMCPOAuthHTTPFixture(t *testing.T, role string) *mcpOAuthHTTPFixture {
 	totp := service.NewTotpService(users, nil, mcpOAuthRouteStepUpCache{}, settings, nil, nil)
 	h := mcpRouteHandlers()
 	h.MCPOAuth = handler.NewMCPOAuthHandler(oauth, totp, service.NewUserService(users, nil, nil, nil), settings, cfg)
-	h.APIKey = handler.NewAPIKeyHandler(service.NewAPIKeyService(&mcpRouteAPIKeyRepo{}, nil, nil, nil, nil, nil, nil))
+	h.APIKey = handler.NewAPIKeyHandler(service.NewAPIKeyService(&mcpOAuthRouteAPIKeyRepo{}, users, nil, nil, nil, nil, cfg))
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -385,10 +400,12 @@ func TestMCPOAuthHTTPFlowDiscoveryConsentRefreshAndRevocation(t *testing.T) {
 		var value struct {
 			Resource             string   `json:"resource"`
 			AuthorizationServers []string `json:"authorization_servers"`
+			ScopesSupported      []string `json:"scopes_supported"`
 		}
 		require.NoError(t, json.Unmarshal(metadata.body, &value))
 		require.Equal(t, f.resource, value.Resource)
 		require.Equal(t, []string{f.server.URL}, value.AuthorizationServers)
+		require.Equal(t, []string{service.MCPOAuthScope, service.MCPOAuthWriteScope}, value.ScopesSupported)
 		require.NotContains(t, string(metadata.body), "attacker.example")
 	}
 	authorizationMetadata := f.request(t, http.MethodGet, "/.well-known/oauth-authorization-server", "", "", nil, true)
@@ -398,11 +415,13 @@ func TestMCPOAuthHTTPFlowDiscoveryConsentRefreshAndRevocation(t *testing.T) {
 	require.Equal(t, f.server.URL, endpoints["issuer"])
 	require.Equal(t, f.server.URL+"/oauth/mcp/authorize", endpoints["authorization_endpoint"])
 	require.Equal(t, f.server.URL+"/api/v1/mcp/oauth/token", endpoints["token_endpoint"])
+	require.Equal(t, []any{service.MCPOAuthScope, service.MCPOAuthWriteScope}, endpoints["scopes_supported"])
 	unauthorized := f.request(t, http.MethodPost, "/api/v1/mcp", "", "application/json", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`), true)
 	require.Equal(t, http.StatusUnauthorized, unauthorized.status)
 	require.Contains(t, unauthorized.header.Get("WWW-Authenticate"), f.server.URL+"/.well-known/oauth-protected-resource/api/v1/mcp")
 	require.NotContains(t, unauthorized.header.Get("WWW-Authenticate"), "attacker.example")
 	client, tokens := f.authorize(t, service.MCPScopeUser, true)
+	require.Equal(t, service.MCPOAuthScope, tokens.Scope)
 	initialized := f.rpc(t, tokens.AccessToken, "initialize", map[string]any{
 		"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "oauth-integration", "version": "1.0"},
@@ -424,6 +443,7 @@ func TestMCPOAuthHTTPFlowDiscoveryConsentRefreshAndRevocation(t *testing.T) {
 	require.Equal(t, http.StatusOK, refresh.status, string(refresh.body))
 	var rotated service.MCPOAuthTokenResponse
 	require.NoError(t, json.Unmarshal(refresh.body, &rotated))
+	require.Equal(t, service.MCPOAuthScope, rotated.Scope)
 	require.NotEqual(t, tokens.AccessToken, rotated.AccessToken)
 	require.Equal(t, http.StatusOK, f.rpc(t, rotated.AccessToken, "tools/list", map[string]any{}).status)
 	revoked := f.form(t, "/api/v1/mcp/oauth/revoke", url.Values{"client_id": {client.ClientID}, "token": {rotated.RefreshToken}})
@@ -497,4 +517,197 @@ func TestMCPOAuthHTTPRejectsAmbiguousTokenForms(t *testing.T) {
 		require.Equal(t, "no-store", result.header.Get("Cache-Control"))
 		require.True(t, strings.Contains(string(result.body), "invalid_request") || strings.Contains(string(result.body), "invalid_client"))
 	}
+}
+
+func TestMCPOAuthHTTPWriteScopeConsentDowngradeAndInvalidScopes(t *testing.T) {
+	f := newMCPOAuthHTTPFixture(t, service.RoleUser)
+	registration := f.json(t, http.MethodPost, "/api/v1/mcp/oauth/register", "", map[string]any{
+		"client_name":                "Write scope client",
+		"redirect_uris":              []string{"http://127.0.0.1:37777/callback"},
+		"token_endpoint_auth_method": "none",
+		"grant_types":                []string{"authorization_code", "refresh_token"},
+		"response_types":             []string{"code"},
+	})
+	require.Equal(t, http.StatusCreated, registration.status, string(registration.body))
+	var client service.MCPOAuthClient
+	require.NoError(t, json.Unmarshal(registration.body, &client))
+
+	runConsent := func(t *testing.T, requestedScope string, readOnly bool, exchangeScope string) service.MCPOAuthTokenResponse {
+		t.Helper()
+		authorization := mcpOAuthRouteAuthorization(client.ClientID, f.resource)
+		authorization.Scope = requestedScope
+		query := url.Values{
+			"response_type":         {authorization.ResponseType},
+			"client_id":             {authorization.ClientID},
+			"redirect_uri":          {authorization.RedirectURI},
+			"state":                 {authorization.State},
+			"code_challenge":        {authorization.CodeChallenge},
+			"code_challenge_method": {authorization.CodeChallengeMethod},
+			"resource":              {authorization.Resource},
+		}
+		if requestedScope != "" {
+			query.Set("scope", requestedScope)
+		}
+		preview := f.request(t, http.MethodGet, "/api/v1/user/mcp/authorize?"+query.Encode(), "browser-session", "", nil, false)
+		require.Equal(t, http.StatusOK, preview.status, string(preview.body))
+		var previewResp struct {
+			Data service.MCPOAuthConsent `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(preview.body, &previewResp))
+		expectedPreviewScope := requestedScope
+		if expectedPreviewScope == "" {
+			expectedPreviewScope = service.MCPOAuthScope
+		}
+		require.Equal(t, expectedPreviewScope, previewResp.Data.Scope)
+
+		decided := f.json(t, http.MethodPost, "/api/v1/user/mcp/authorize", "browser-session", service.MCPOAuthConsentInput{
+			Authorization: authorization,
+			Approved:      true,
+			Scope:         service.MCPScopeUser,
+			ReadOnly:      &readOnly,
+		})
+		require.Equal(t, http.StatusOK, decided.status, string(decided.body))
+		var consent struct {
+			Data struct {
+				RedirectURL string `json:"redirect_url"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(decided.body, &consent))
+		redirect, err := url.Parse(consent.Data.RedirectURL)
+		require.NoError(t, err)
+
+		form := url.Values{
+			"grant_type":    {"authorization_code"},
+			"client_id":     {client.ClientID},
+			"code":          {redirect.Query().Get("code")},
+			"redirect_uri":  {authorization.RedirectURI},
+			"code_verifier": {mcpOAuthRouteVerifier},
+			"resource":      {f.resource},
+		}
+		if exchangeScope != "" {
+			form.Set("scope", exchangeScope)
+		}
+		tokenRes := f.form(t, "/api/v1/mcp/oauth/token", form)
+		require.Equal(t, http.StatusOK, tokenRes.status, string(tokenRes.body))
+		var tokens service.MCPOAuthTokenResponse
+		require.NoError(t, json.Unmarshal(tokenRes.body, &tokens))
+		return tokens
+	}
+
+	t.Run("approved write grant exposes and executes write tools", func(t *testing.T) {
+		tokens := runConsent(t, service.MCPOAuthWriteScope, false, service.MCPOAuthWriteScope)
+		require.Equal(t, service.MCPOAuthWriteScope, tokens.Scope)
+
+		tools := f.rpc(t, tokens.AccessToken, "tools/list", map[string]any{})
+		require.Equal(t, http.StatusOK, tools.status, string(tools.body))
+		require.Contains(t, string(tools.body), "user_create_api_key")
+		require.NotContains(t, string(tools.body), "admin_get_dashboard")
+
+		created := f.rpc(t, tokens.AccessToken, "tools/call", map[string]any{
+			"name": "user_create_api_key",
+			"arguments": map[string]any{
+				"idempotency_key": "mcp-oauth-write-create-1",
+				"body":            map[string]any{"name": "oauth-created-key"},
+			},
+		})
+		require.Equal(t, http.StatusOK, created.status, string(created.body))
+		result := decodeMCPRouteToolResult(t, created.body)
+		require.False(t, result.Result.IsError, string(created.body))
+		require.Equal(t, http.StatusOK, result.Result.Payload.HTTPStatus)
+		require.Contains(t, string(result.Result.Payload.Result), "oauth-created-key")
+
+		refreshRes := f.form(t, "/api/v1/mcp/oauth/token", url.Values{
+			"grant_type":    {"refresh_token"},
+			"client_id":     {client.ClientID},
+			"refresh_token": {tokens.RefreshToken},
+			"scope":         {service.MCPOAuthWriteScope},
+		})
+		require.Equal(t, http.StatusOK, refreshRes.status, string(refreshRes.body))
+		var rotated service.MCPOAuthTokenResponse
+		require.NoError(t, json.Unmarshal(refreshRes.body, &rotated))
+		require.Equal(t, service.MCPOAuthWriteScope, rotated.Scope)
+
+		rotatedTools := f.rpc(t, rotated.AccessToken, "tools/list", map[string]any{})
+		require.Equal(t, http.StatusOK, rotatedTools.status, string(rotatedTools.body))
+		require.Contains(t, string(rotatedTools.body), "user_create_api_key")
+	})
+
+	t.Run("user downgrade to read-only blocks write tools and refresh escalation", func(t *testing.T) {
+		tokens := runConsent(t, service.MCPOAuthWriteScope, true, service.MCPOAuthWriteScope)
+		require.Equal(t, service.MCPOAuthScope, tokens.Scope)
+
+		tools := f.rpc(t, tokens.AccessToken, "tools/list", map[string]any{})
+		require.Equal(t, http.StatusOK, tools.status, string(tools.body))
+		require.Contains(t, string(tools.body), "user_get_api_key")
+		require.NotContains(t, string(tools.body), "user_create_api_key")
+
+		blocked := f.rpc(t, tokens.AccessToken, "tools/call", map[string]any{
+			"name": "user_create_api_key",
+			"arguments": map[string]any{
+				"idempotency_key": "mcp-oauth-downgraded-create-1",
+				"body":            map[string]any{"name": "must-fail"},
+			},
+		})
+		var toolErr mcpRouteToolResult
+		require.NoError(t, json.Unmarshal(blocked.body, &toolErr))
+		require.NotEmpty(t, toolErr.Error, string(blocked.body))
+
+		escalated := f.form(t, "/api/v1/mcp/oauth/token", url.Values{
+			"grant_type":    {"refresh_token"},
+			"client_id":     {client.ClientID},
+			"refresh_token": {tokens.RefreshToken},
+			"scope":         {service.MCPOAuthWriteScope},
+		})
+		require.Equal(t, http.StatusBadRequest, escalated.status, string(escalated.body))
+		require.Equal(t, "no-store", escalated.header.Get("Cache-Control"))
+		var oauthErr service.MCPOAuthError
+		require.NoError(t, json.Unmarshal(escalated.body, &oauthErr))
+		require.Equal(t, "invalid_scope", oauthErr.Code)
+
+		refreshRes := f.form(t, "/api/v1/mcp/oauth/token", url.Values{
+			"grant_type":    {"refresh_token"},
+			"client_id":     {client.ClientID},
+			"refresh_token": {tokens.RefreshToken},
+		})
+		require.Equal(t, http.StatusOK, refreshRes.status, string(refreshRes.body))
+		var rotated service.MCPOAuthTokenResponse
+		require.NoError(t, json.Unmarshal(refreshRes.body, &rotated))
+		require.Equal(t, service.MCPOAuthScope, rotated.Scope)
+	})
+
+	t.Run("invalid scopes rejected across preview decide and token endpoints", func(t *testing.T) {
+		for _, badScope := range []string{"mcp admin", "mcp mcp:write", "write"} {
+			authorization := mcpOAuthRouteAuthorization(client.ClientID, f.resource)
+			authorization.Scope = badScope
+			query := url.Values{
+				"response_type":         {authorization.ResponseType},
+				"client_id":             {authorization.ClientID},
+				"redirect_uri":          {authorization.RedirectURI},
+				"scope":                 {badScope},
+				"state":                 {authorization.State},
+				"code_challenge":        {authorization.CodeChallenge},
+				"code_challenge_method": {authorization.CodeChallengeMethod},
+				"resource":              {authorization.Resource},
+			}
+			preview := f.request(t, http.MethodGet, "/api/v1/user/mcp/authorize?"+query.Encode(), "browser-session", "", nil, false)
+			require.Equal(t, http.StatusBadRequest, preview.status, badScope)
+
+			decided := f.json(t, http.MethodPost, "/api/v1/user/mcp/authorize", "browser-session", service.MCPOAuthConsentInput{
+				Authorization: authorization,
+				Approved:      true,
+				Scope:         service.MCPScopeUser,
+			})
+			require.Equal(t, http.StatusBadRequest, decided.status, badScope)
+
+			tokenRes := f.form(t, "/api/v1/mcp/oauth/token", url.Values{
+				"grant_type": {"refresh_token"},
+				"client_id":  {client.ClientID},
+				"scope":      {badScope},
+			})
+			require.Equal(t, http.StatusBadRequest, tokenRes.status, badScope)
+			var oauthErr service.MCPOAuthError
+			require.NoError(t, json.Unmarshal(tokenRes.body, &oauthErr))
+			require.Equal(t, "invalid_scope", oauthErr.Code)
+		}
+	})
 }

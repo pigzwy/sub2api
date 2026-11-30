@@ -94,6 +94,9 @@ describe('MCP OAuth consent', () => {
     { code_challenge_method: 'plain' },
     { code_challenge: 'short' },
     { scope: 'mcp admin' },
+    { scope: 'mcp mcp:write' },
+    { scope: 'write' },
+    { scope: ['mcp:write'] },
     { extra: 'unsupported' }
   ])('blocks malformed requests before preview: %j', async (override) => {
     Object.assign(routeState.current.query, override)
@@ -224,5 +227,98 @@ describe('MCP OAuth consent', () => {
     resolveFirst(consent)
     await flushPromises()
     expect(wrapper.get('[data-testid="client-name"]').text()).toBe('Second client')
+  })
+
+  it('preselects write permission and shows API key notice when mcp:write is requested', async () => {
+    const writeRequest: MCPAuthorization = { ...request, scope: 'mcp:write' }
+    routeState.current.query = { ...writeRequest }
+    previewAuthorization.mockResolvedValue({ ...consent, scope: 'mcp:write' })
+    const wrapper = render()
+    await flushPromises()
+    expect(previewAuthorization).toHaveBeenCalledWith(writeRequest)
+    const select = wrapper.get('#mcp-consent-permissions')
+    expect((select.element as HTMLSelectElement).value).toBe('false')
+    expect(select.attributes('aria-describedby')).toBe('mcp-requested-write-hint mcp-permissions-hint')
+    expect(wrapper.get('[data-testid="requested-write-hint"]').text()).toBe('mcp.requestedWriteHint')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: true, scope: 'user', read_only: false })
+    expect(assign).toHaveBeenCalledWith(redirectURL)
+  })
+
+  it('respects user switching mcp:write back to read-only before approving', async () => {
+    const writeRequest: MCPAuthorization = { ...request, scope: 'mcp:write' }
+    routeState.current.query = { ...writeRequest }
+    previewAuthorization.mockResolvedValue({ ...consent, scope: 'mcp:write' })
+    const wrapper = render()
+    await flushPromises()
+    expect((wrapper.get('#mcp-consent-permissions').element as HTMLSelectElement).value).toBe('false')
+    await wrapper.get('#mcp-consent-permissions').setValue('true')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: true, scope: 'user', read_only: true })
+    expect(assign).toHaveBeenCalledWith(redirectURL)
+  })
+
+  it('denies mcp:write with read_only true even when write was preselected', async () => {
+    const writeRequest: MCPAuthorization = { ...request, scope: 'mcp:write' }
+    const deniedURL = `${request.redirect_uri}&error=access_denied&state=encoded-state`
+    routeState.current.query = { ...writeRequest }
+    previewAuthorization.mockResolvedValue({ ...consent, scope: 'mcp:write' })
+    authorize.mockResolvedValue({ redirect_url: deniedURL })
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="deny"]').trigger('click')
+    await flushPromises()
+    expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: false, scope: 'user', read_only: true })
+    expect(assign).toHaveBeenCalledWith(deniedURL)
+  })
+
+  it.each(['mcp', '', undefined])('keeps read-only default and hides write hint when scope is %j', async (requestScope) => {
+    if (requestScope === undefined) {
+      delete routeState.current.query.scope
+    } else {
+      routeState.current.query.scope = requestScope
+    }
+    const wrapper = render()
+    await flushPromises()
+    const select = wrapper.get('#mcp-consent-permissions')
+    expect((select.element as HTMLSelectElement).value).toBe('true')
+    expect(select.attributes('aria-describedby')).toBe('mcp-permissions-hint')
+    expect(wrapper.find('[data-testid="requested-write-hint"]').exists()).toBe(false)
+  })
+
+  it.each([
+    { requestScope: 'mcp', previewScope: 'mcp:write' as const },
+    { requestScope: undefined, previewScope: 'mcp:write' as const },
+    { requestScope: 'mcp:write', previewScope: 'mcp' as const }
+  ])('rejects preview when returned scope mismatches request: %j', async ({ requestScope, previewScope }) => {
+    if (requestScope === undefined) {
+      delete routeState.current.query.scope
+    } else {
+      routeState.current.query.scope = requestScope
+    }
+    previewAuthorization.mockResolvedValue({ ...consent, scope: previewScope })
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('mcp.invalidRequest')
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(authorize).not.toHaveBeenCalled()
+  })
+
+  it('resets write permission back to read-only when route changes from mcp:write to mcp', async () => {
+    routeState.current.query = { ...request, scope: 'mcp:write' }
+    previewAuthorization.mockResolvedValueOnce({ ...consent, scope: 'mcp:write' })
+    const wrapper = render()
+    await flushPromises()
+    expect((wrapper.get('#mcp-consent-permissions').element as HTMLSelectElement).value).toBe('false')
+    expect(wrapper.find('[data-testid="requested-write-hint"]').exists()).toBe(true)
+
+    routeState.current.query = { ...request, scope: 'mcp' }
+    routeState.current.fullPath = '/oauth/mcp/authorize?request=2'
+    previewAuthorization.mockResolvedValueOnce({ ...consent, scope: 'mcp' })
+    await flushPromises()
+    expect((wrapper.get('#mcp-consent-permissions').element as HTMLSelectElement).value).toBe('true')
+    expect(wrapper.find('[data-testid="requested-write-hint"]').exists()).toBe(false)
   })
 })

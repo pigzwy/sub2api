@@ -65,7 +65,7 @@ func (h *MCPOAuthHandler) ResourceMetadata(c *gin.Context) {
 	issuer := u.Scheme + "://" + u.Host
 	c.JSON(http.StatusOK, oauthex.ProtectedResourceMetadata{
 		Resource: resource, AuthorizationServers: []string{issuer},
-		ScopesSupported: []string{service.MCPOAuthScope}, BearerMethodsSupported: []string{"header"},
+		ScopesSupported: service.MCPOAuthSupportedScopes(), BearerMethodsSupported: []string{"header"},
 		ResourceName: "Sub2API management",
 	})
 }
@@ -94,7 +94,7 @@ func (h *MCPOAuthHandler) AuthorizationMetadata(c *gin.Context) {
 		"revocation_endpoint":      issuer + "/api/v1/mcp/oauth/revoke",
 		"response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"},
-		"revocation_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": []string{service.MCPOAuthScope},
+		"revocation_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": service.MCPOAuthSupportedScopes(),
 	})
 }
 

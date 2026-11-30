@@ -23,6 +23,7 @@ const (
 	MCPScopeUser           = "user"
 	MCPScopeAdmin          = "admin"
 	MCPOAuthScope          = "mcp"
+	MCPOAuthWriteScope     = "mcp:write"
 	MCPOAuthGrantLimit     = 20
 	MCPOAuthAccessLifetime = 10 * time.Minute
 	MCPOAuthCodeLifetime   = 5 * time.Minute
@@ -364,58 +365,76 @@ func containsMCPString(values []string, want string) bool {
 	return false
 }
 
-func validMCPOAuthScope(scope string) bool {
-	fields := strings.Fields(scope)
-	return len(fields) == 0 || (len(fields) == 1 && fields[0] == MCPOAuthScope)
+func MCPOAuthSupportedScopes() []string {
+	return []string{MCPOAuthScope, MCPOAuthWriteScope}
 }
 
-func (s *MCPOAuthService) validateAuthorization(ctx context.Context, userID int64, input MCPOAuthAuthorizeInput, resource string) (*mcpOAuthClientClaims, *User, error) {
+func normalizeMCPOAuthScope(scope string) (string, bool) {
+	fields := strings.Fields(scope)
+	if len(fields) == 0 {
+		return MCPOAuthScope, true
+	}
+	if len(fields) == 1 && (fields[0] == MCPOAuthScope || fields[0] == MCPOAuthWriteScope) {
+		return fields[0], true
+	}
+	return "", false
+}
+
+func mcpOAuthGrantScope(grant *MCPOAuthGrant) string {
+	if grant != nil && !grant.ReadOnly {
+		return MCPOAuthWriteScope
+	}
+	return MCPOAuthScope
+}
+
+func (s *MCPOAuthService) validateAuthorization(ctx context.Context, userID int64, input MCPOAuthAuthorizeInput, resource string) (*mcpOAuthClientClaims, *User, string, error) {
 	client, err := s.client(ctx, input.ClientID)
 	if errors.Is(err, ErrMCPOAuthNotFound) {
-		return nil, nil, mcpOAuthError("invalid_client", "Unknown client")
+		return nil, nil, "", mcpOAuthError("invalid_client", "Unknown client")
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	if !client.allowsRedirect(input.RedirectURI) {
-		return nil, nil, mcpOAuthError("invalid_request", "redirect_uri must exactly match a registered URI")
+		return nil, nil, "", mcpOAuthError("invalid_request", "redirect_uri must exactly match a registered URI")
 	}
 	if input.ResponseType != "code" {
-		return nil, nil, mcpOAuthError("unsupported_response_type", "Only response_type=code is supported")
+		return nil, nil, "", mcpOAuthError("unsupported_response_type", "Only response_type=code is supported")
 	}
-	if !validMCPOAuthScope(input.Scope) {
-		return nil, nil, mcpOAuthError("invalid_scope", "Only the mcp OAuth scope is supported")
+	scope, ok := normalizeMCPOAuthScope(input.Scope)
+	if !ok {
+		return nil, nil, "", mcpOAuthError("invalid_scope", "Only the mcp and mcp:write OAuth scopes are supported")
 	}
 	if resource == "" || input.Resource != resource {
-		return nil, nil, mcpOAuthError("invalid_target", "resource must identify this MCP endpoint")
+		return nil, nil, "", mcpOAuthError("invalid_target", "resource must identify this MCP endpoint")
 	}
 	challenge, decodeErr := base64.RawURLEncoding.DecodeString(input.CodeChallenge)
 	if input.CodeChallengeMethod != "S256" || decodeErr != nil || len(challenge) != sha256.Size || base64.RawURLEncoding.EncodeToString(challenge) != input.CodeChallenge {
-		return nil, nil, mcpOAuthError("invalid_request", "A valid S256 PKCE code challenge is required")
+		return nil, nil, "", mcpOAuthError("invalid_request", "A valid S256 PKCE code challenge is required")
 	}
 	if len(input.State) > 2048 {
-		return nil, nil, mcpOAuthError("invalid_request", "state is too long")
+		return nil, nil, "", mcpOAuthError("invalid_request", "state is too long")
 	}
 	user, err := s.users.GetByID(ctx, userID)
 	if errors.Is(err, ErrUserNotFound) || (err == nil && (user == nil || !user.IsActive() || user.DeletedAt != nil)) {
-		return nil, nil, mcpOAuthError("access_denied", "User account is not active")
+		return nil, nil, "", mcpOAuthError("access_denied", "User account is not active")
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
-	return client, user, nil
+	return client, user, scope, nil
 }
 
 func (s *MCPOAuthService) Preview(ctx context.Context, userID int64, input MCPOAuthAuthorizeInput, resource string) (*MCPOAuthConsent, error) {
-	client, _, err := s.validateAuthorization(ctx, userID, input, resource)
+	client, _, scope, err := s.validateAuthorization(ctx, userID, input, resource)
 	if err != nil {
 		return nil, err
 	}
-	return &MCPOAuthConsent{ClientID: input.ClientID, ClientName: client.Name, RedirectURI: input.RedirectURI, Resource: resource, Scope: MCPOAuthScope}, nil
+	return &MCPOAuthConsent{ClientID: input.ClientID, ClientName: client.Name, RedirectURI: input.RedirectURI, Resource: resource, Scope: scope}, nil
 }
 
 func (s *MCPOAuthService) Decide(ctx context.Context, userID int64, input MCPOAuthConsentInput, resource string) (string, error) {
-	client, user, err := s.validateAuthorization(ctx, userID, input.Authorization, resource)
+	client, user, _, err := s.validateAuthorization(ctx, userID, input.Authorization, resource)
 	if err != nil {
 		return "", err
 	}
@@ -477,8 +496,9 @@ func (s *MCPOAuthService) Token(ctx context.Context, input MCPOAuthTokenInput, r
 	if err != nil {
 		return nil, err
 	}
-	if !validMCPOAuthScope(input.Scope) {
-		return nil, mcpOAuthError("invalid_scope", "Only the mcp OAuth scope is supported")
+	requestedScope, ok := normalizeMCPOAuthScope(input.Scope)
+	if !ok {
+		return nil, mcpOAuthError("invalid_scope", "Only the mcp and mcp:write OAuth scopes are supported")
 	}
 	if input.GrantType != "authorization_code" && input.GrantType != "refresh_token" {
 		return nil, mcpOAuthError("unsupported_grant_type", "Unsupported grant type")
@@ -535,6 +555,9 @@ func (s *MCPOAuthService) Token(ctx context.Context, input MCPOAuthTokenInput, r
 		}
 		return nil, err
 	}
+	if input.GrantType == "refresh_token" && grant.ReadOnly && requestedScope == MCPOAuthWriteScope {
+		return nil, mcpOAuthError("invalid_scope", "Refresh scope exceeds granted permissions")
+	}
 	now := time.Now().UTC()
 	result, access, refresh, err := newMCPOAuthTokens(grant, now, containsMCPString(client.GrantTypes, "refresh_token"))
 	if err != nil {
@@ -563,7 +586,7 @@ func newMCPOAuthTokens(grant *MCPOAuthGrant, now time.Time, includeRefresh bool)
 	if grant.ExpiresAt.Before(expiresAt) {
 		expiresAt = grant.ExpiresAt
 	}
-	result := &MCPOAuthTokenResponse{AccessToken: access, TokenType: "Bearer", ExpiresIn: int64(expiresAt.Sub(now) / time.Second), Scope: MCPOAuthScope}
+	result := &MCPOAuthTokenResponse{AccessToken: access, TokenType: "Bearer", ExpiresIn: int64(expiresAt.Sub(now) / time.Second), Scope: mcpOAuthGrantScope(grant)}
 	accessRecord := &MCPOAuthCredential{Hash: hashMCPOAuthSecret(access), GrantID: grant.ID, Kind: "access", ExpiresAt: expiresAt}
 	var refreshRecord *MCPOAuthCredential
 	if includeRefresh {
