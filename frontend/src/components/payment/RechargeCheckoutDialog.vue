@@ -68,7 +68,7 @@
                     <span
                       v-if="extraBonusLabel"
                       data-testid="extra-bonus"
-                      class="inline-flex items-center rounded-full border border-[#e8a825]/35 bg-[#e8a825]/12 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#8a5f0a] dark:border-[#e8a825]/35 dark:bg-[#e8a825]/15 dark:text-[#f5ca64]"
+                      class="inline-flex items-center rounded-full border border-[#e8a825]/35 bg-[#e8a825]/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#8a5f0a] dark:border-[#e8a825]/35 dark:bg-[#e8a825]/15 dark:text-[#f5ca64]"
                     >
                       {{ t('payment.extraBonus', { amount: extraBonusLabel }) }}
                     </span>
