@@ -60,7 +60,7 @@
             data-testid="requested-write-hint"
             class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-900/20 dark:text-amber-300"
           >
-            {{ t('mcp.requestedWriteHint') }}
+            {{ writeDefaultAllowed ? t('mcp.requestedWriteHint') : t('mcp.requestedWriteHintReadOnlyDefault') }}
           </p>
           <p id="mcp-permissions-hint" class="mt-2 text-xs" :class="readOnly ? 'text-gray-500 dark:text-gray-400' : 'text-amber-700 dark:text-amber-400'">{{ readOnly ? t('mcp.readOnlyHint') : t('mcp.readWriteHint') }}</p>
           <p v-if="scope === 'admin' && !readOnly" data-testid="admin-write-hint" class="mt-1 text-xs text-amber-700 dark:text-amber-400">{{ t('mcp.adminWriteHint') }}</p>
@@ -102,6 +102,23 @@ let authorization: MCPAuthorization | null = null
 let generation = 0
 const redirectOrigin = computed(() => consent.value ? new URL(consent.value.redirect_uri).origin : '')
 
+// Write access is preselected only for clients that return to this machine (desktop and
+// CLI tools). A consent link pointing at an external site may come from anyone, since
+// client registration is anonymous, so it starts read-only and the user opts in.
+const LOOPBACK_REDIRECT_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+function isLoopbackRedirect(uri: string): boolean {
+  try {
+    return LOOPBACK_REDIRECT_HOSTS.has(new URL(uri).hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
+const writeDefaultAllowed = computed(() =>
+  consent.value?.scope === 'mcp:write' && isLoopbackRedirect(consent.value.redirect_uri)
+)
+
 const scopeOptions = computed(() => [
   { value: 'user', label: t('mcp.userScope') },
   ...(authStore.isAdmin ? [{ value: 'admin', label: t('mcp.adminScope') }] : [])
@@ -113,7 +130,10 @@ const permissionOptions = computed(() => [
 ])
 
 function setScope(value: string | number | boolean | null): void {
-  scope.value = value === 'admin' ? 'admin' : 'user'
+  const next = value === 'admin' ? 'admin' : 'user'
+  // Administrator access must be paired with an explicit write choice, never an earlier default.
+  if (next === 'admin' && scope.value !== 'admin') readOnly.value = true
+  scope.value = next
 }
 
 function setReadOnly(value: string | number | boolean | null): void {
@@ -173,7 +193,7 @@ async function loadConsent(): Promise<void> {
     validatePreview(result, request)
     authorization = Object.freeze({ ...request })
     consent.value = result
-    readOnly.value = result.scope !== 'mcp:write'
+    readOnly.value = !writeDefaultAllowed.value
   } catch (error) {
     if (current === generation) previewError.value = errorMessage(error, t('mcp.consentLoadFailed'))
   } finally {

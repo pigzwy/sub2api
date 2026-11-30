@@ -29,6 +29,16 @@ const consent: MCPConsent = {
   resource: request.resource, scope: 'mcp'
 }
 const redirectURL = `${request.redirect_uri}&code=opaque-code&state=encoded-state`
+// Write access is preselected only for loopback redirects (desktop and CLI clients).
+const loopbackRedirect = 'http://127.0.0.1:43123/callback'
+function useWriteRequest(redirectURI = loopbackRedirect) {
+  const writeRequest: MCPAuthorization = { ...request, redirect_uri: redirectURI, scope: 'mcp:write' }
+  const approvedURL = `${redirectURI}?code=opaque-code&state=encoded-state`
+  routeState.current.query = { ...writeRequest }
+  previewAuthorization.mockResolvedValue({ ...consent, redirect_uri: redirectURI, scope: 'mcp:write' })
+  authorize.mockResolvedValue({ redirect_url: approvedURL })
+  return { writeRequest, approvedURL }
+}
 const originalLocation = window.location
 const mounted: ReturnType<typeof mount>[] = []
 function render() {
@@ -201,6 +211,9 @@ describe('MCP OAuth consent', () => {
     await pickOption(wrapper, 'mcp-consent-permissions', 'mcp.readWrite')
     expect(wrapper.find('[data-testid="admin-write-hint"]').exists()).toBe(false)
     await pickOption(wrapper, 'mcp-consent-scope', 'mcp.adminScope')
+    // Switching to administrator resets permissions to read-only, so write must be chosen again.
+    expect(wrapper.find('[data-testid="admin-write-hint"]').exists()).toBe(false)
+    await pickOption(wrapper, 'mcp-consent-permissions', 'mcp.readWrite')
     expect(wrapper.get('[data-testid="admin-write-hint"]').text()).toBe('mcp.adminWriteHint')
     await pickOption(wrapper, 'mcp-consent-permissions', 'mcp.readOnly')
     expect(wrapper.find('[data-testid="admin-write-hint"]').exists()).toBe(false)
@@ -265,10 +278,8 @@ describe('MCP OAuth consent', () => {
     expect(wrapper.get('[data-testid="client-name"]').text()).toBe('Second client')
   })
 
-  it('preselects write permission and shows API key notice when mcp:write is requested', async () => {
-    const writeRequest: MCPAuthorization = { ...request, scope: 'mcp:write' }
-    routeState.current.query = { ...writeRequest }
-    previewAuthorization.mockResolvedValue({ ...consent, scope: 'mcp:write' })
+  it('preselects write permission and shows API key notice when mcp:write is requested from a loopback client', async () => {
+    const { writeRequest, approvedURL } = useWriteRequest()
     const wrapper = render()
     await flushPromises()
     expect(previewAuthorization).toHaveBeenCalledWith(writeRequest)
@@ -279,13 +290,11 @@ describe('MCP OAuth consent', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: true, scope: 'user', read_only: false })
-    expect(assign).toHaveBeenCalledWith(redirectURL)
+    expect(assign).toHaveBeenCalledWith(approvedURL)
   })
 
   it('respects user switching mcp:write back to read-only before approving', async () => {
-    const writeRequest: MCPAuthorization = { ...request, scope: 'mcp:write' }
-    routeState.current.query = { ...writeRequest }
-    previewAuthorization.mockResolvedValue({ ...consent, scope: 'mcp:write' })
+    const { writeRequest, approvedURL } = useWriteRequest()
     const wrapper = render()
     await flushPromises()
     expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readWrite')
@@ -294,14 +303,12 @@ describe('MCP OAuth consent', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: true, scope: 'user', read_only: true })
-    expect(assign).toHaveBeenCalledWith(redirectURL)
+    expect(assign).toHaveBeenCalledWith(approvedURL)
   })
 
   it('denies mcp:write with read_only true even when write was preselected', async () => {
-    const writeRequest: MCPAuthorization = { ...request, scope: 'mcp:write' }
-    const deniedURL = `${request.redirect_uri}&error=access_denied&state=encoded-state`
-    routeState.current.query = { ...writeRequest }
-    previewAuthorization.mockResolvedValue({ ...consent, scope: 'mcp:write' })
+    const { writeRequest } = useWriteRequest()
+    const deniedURL = `${loopbackRedirect}?error=access_denied&state=encoded-state`
     authorize.mockResolvedValue({ redirect_url: deniedURL })
     const wrapper = render()
     await flushPromises()
@@ -345,8 +352,7 @@ describe('MCP OAuth consent', () => {
   })
 
   it('resets write permission back to read-only when route changes from mcp:write to mcp', async () => {
-    routeState.current.query = { ...request, scope: 'mcp:write' }
-    previewAuthorization.mockResolvedValueOnce({ ...consent, scope: 'mcp:write' })
+    useWriteRequest()
     const wrapper = render()
     await flushPromises()
     expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readWrite')
@@ -358,5 +364,90 @@ describe('MCP OAuth consent', () => {
     await flushPromises()
     expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readOnly')
     expect(wrapper.find('[data-testid="requested-write-hint"]').exists()).toBe(false)
+  })
+
+  it.each([
+    'http://localhost:8976/callback',
+    'http://127.0.0.1:43123/callback',
+    'http://[::1]:43123/callback',
+    'https://localhost/callback'
+  ])('preselects write access for a loopback redirect: %s', async (redirectURI) => {
+    const { writeRequest, approvedURL } = useWriteRequest(redirectURI)
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readWrite')
+    expect(wrapper.get('[data-testid="requested-write-hint"]').text()).toBe('mcp.requestedWriteHint')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: true, scope: 'user', read_only: false })
+    expect(assign).toHaveBeenCalledWith(approvedURL)
+  })
+
+  it.each([
+    'https://client.example.com/callback',
+    'https://localhost.attacker.example/callback',
+    'https://127.0.0.1.attacker.example/callback'
+  ])('defaults mcp:write to read-only for an external redirect: %s', async (redirectURI) => {
+    const { writeRequest, approvedURL } = useWriteRequest(redirectURI)
+    const wrapper = render()
+    await flushPromises()
+    const select = wrapper.get('#mcp-consent-permissions')
+    expect(select.text()).toContain('mcp.readOnly')
+    expect(select.attributes('aria-describedby')).toBe('mcp-requested-write-hint mcp-permissions-hint')
+    expect(wrapper.get('[data-testid="requested-write-hint"]').text()).toBe('mcp.requestedWriteHintReadOnlyDefault')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: true, scope: 'user', read_only: true })
+    expect(assign).toHaveBeenCalledWith(approvedURL)
+  })
+
+  it('grants write access to an external client only when the user selects it', async () => {
+    const { writeRequest, approvedURL } = useWriteRequest('https://client.example.com/callback')
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readOnly')
+    await pickOption(wrapper, 'mcp-consent-permissions', 'mcp.readWrite')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: true, scope: 'user', read_only: false })
+    expect(assign).toHaveBeenCalledWith(approvedURL)
+  })
+
+  it('keeps read-only default for a loopback client that does not request mcp:write', async () => {
+    routeState.current.query = { ...request, redirect_uri: loopbackRedirect, scope: 'mcp' }
+    previewAuthorization.mockResolvedValue({ ...consent, redirect_uri: loopbackRedirect, scope: 'mcp' })
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readOnly')
+    expect(wrapper.find('[data-testid="requested-write-hint"]').exists()).toBe(false)
+  })
+
+  it('resets permissions to read-only when switching to administrator scope', async () => {
+    auth.isAdmin = true
+    const { writeRequest, approvedURL } = useWriteRequest()
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readWrite')
+    await pickOption(wrapper, 'mcp-consent-scope', 'mcp.adminScope')
+    expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readOnly')
+    expect(wrapper.find('[data-testid="admin-write-hint"]').exists()).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: true, scope: 'admin', read_only: true })
+    expect(assign).toHaveBeenCalledWith(approvedURL)
+  })
+
+  it('resets a manually chosen write permission when switching to administrator, and allows choosing it again', async () => {
+    auth.isAdmin = true
+    const wrapper = render()
+    await flushPromises()
+    await pickOption(wrapper, 'mcp-consent-permissions', 'mcp.readWrite')
+    expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readWrite')
+    await pickOption(wrapper, 'mcp-consent-scope', 'mcp.adminScope')
+    expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readOnly')
+    await pickOption(wrapper, 'mcp-consent-permissions', 'mcp.readWrite')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(authorize).toHaveBeenCalledWith({ authorization: request, approved: true, scope: 'admin', read_only: false })
   })
 })

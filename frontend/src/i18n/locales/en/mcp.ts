@@ -24,6 +24,7 @@ export default {
   readOnlyHint: 'Expose query tools only, for analyzing usage and checking status.',
   readWriteHint: 'Allow creating, updating and deleting resources within this scope, including API keys and billing entitlements. Only approve this for an application you trust.',
   requestedWriteHint: 'This application is requesting write access, which will allow it to create and manage your API keys. Switch Permissions to Read only if you do not want to allow changes.',
+  requestedWriteHintReadOnlyDefault: 'This application is requesting write access, which would allow it to create and manage your API keys. Because it returns to an address outside this device, Permissions default to Read only. Switch to Allow changes only if you trust it.',
   adminWriteHint: 'Platform write access always requires two-factor authentication (TOTP) to be enabled and verified when you approve.',
   empty: 'No authorized applications yet. Start a connection from your AI client using the server URL above.',
   loading: 'Loading authorized applications…',

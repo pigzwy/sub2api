@@ -39,6 +39,7 @@ FRONTEND_CRITICAL_VITEST := \
 	src/components/modelPlaza/__tests__/plazaCatalog.spec.ts \
 	src/views/auth/__tests__/LinuxDoCallbackView.spec.ts \
 	src/views/auth/__tests__/WechatCallbackView.spec.ts \
+	src/views/auth/__tests__/MCPOAuthAuthorizeView.spec.ts \
 	src/views/user/__tests__/PaymentView.spec.ts \
 	src/views/user/__tests__/StripePaymentView.spec.ts \
 	src/views/user/__tests__/PaymentResultView.spec.ts \
