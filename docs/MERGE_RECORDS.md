@@ -18,6 +18,48 @@
 上游正式实现 > 上游后续安全修复 > 本地旧二开 > 历史兼容代码
 ```
 
+## 2026-11-30：合并上游 v0.2.26 与 MCP 授权写权限
+
+两个合并请求先后进入 `request-audit`，最终提交 `4dddf968f`：
+
+- **PR #21（MCP 授权写权限）**：功能提交 `27f6ce8b2`、`29bd94833`，以 `5bb9f6279` 并入。上游只有单一 `mcp`
+  scope，本分支新增 `mcp:write`，说明见 [FORK_FEATURES.md](./FORK_FEATURES.md) 第 23 节。上游仓库没有
+  同类合并请求或实现，按长期规则作为独有二开保留。
+- **PR #22（同步上游 v0.2.26）**：`31ebeb841` 把上游从 `0f6671457` 合并到 `f53641e53`（`VERSION` 0.2.26），
+  `4dddf968f` 合入本分支。上游这一段主要是 11-26 至 11-28 的修复与小功能：Antigravity 配额耗尽 429
+  立即冷却换号与配额精度、渠道可选向用户展示实际响应模型、代理列表显示出口 IP 与账号数、账号今日
+  上游错误统计、Codex v0.172.0 内置提示词、Kimi K3.1、图片安全拒绝计入风控、管理端用量表用户名列，
+  以及若干流式、工具调用与 Chat↔Responses 兼容修复；上游同时回滚了更新器强制校验和（#7672）。
+- 无新增数据库迁移。
+- 冲突与处理：
+  - `service/gateway_upstream_response.go`：上游重写了流式事件还原（usage 补丁与分块写回），本地有首输出
+    保护的 `observeFirstOutputPayload`。采用上游结构，在首 token 计时前保留该调用。
+  - `views/auth/MCPOAuthAuthorizeView.vue` 及其测试：上游 #9027 改用公共 `Select`，与 PR #21 的写权限提示
+    冲突。采用上游组件，加回 `aria-describedby` 条件与 `mcp-requested-write-hint`。
+  - 三个 handler 测试（`openai_images_safety_test.go`、`openai_responses_passthrough_keepalive_failover_test.go`、
+    `openai_responses_tools_failover_test.go`）随上游构造函数新增参数补 `nil`，属编译修正，非文本冲突。
+- 验证：`4dddf968f` 的 CI（test、golangci-lint、frontend、shell、release-helpers）、安全扫描与镜像构建全部通过。
+
+## 2026-11-28：全站「纸·墨·金」主题统一
+
+提交 `44b7af1f9`、`981f7f71c`，纯前端样式，无迁移、无设置项。全站配色与官网、Studio 统一为
+「纸·墨·金」方案 B+，新增独立的 `frontend/src/styles/theme-overrides.css`（在 `style.css` 之后引入）。
+改动范围见 [FORK_FEATURES.md](./FORK_FEATURES.md) 开头的 2026-11-28 说明，合并注意见「上游合并冲突高发点」
+第 8 项。`981f7f71c` 的 CI、安全扫描与镜像构建通过。
+
+## 2026-11-27：官网价格与状态对接
+
+提交 `78e738417`、`bcaf88d59`、`9bacfe4c9`、`39bee89db`、`f2634c46b`、`6fc84ba18`，以及 11-28 的测试修正
+`e41d8d167`。无数据库迁移；新增设置项 `group_status_enabled`（默认关闭）与环境变量
+`SITE_STATUS_ENABLED`（默认关闭）。
+
+- 模型广场改为内嵌官网价格页，CSP `frame-src` 强制包含官网域名。
+- 新增内部状态接口 `GET /api/v1/internal/site/status`，直接按请求日志与错误日志统计非专属分组的
+  半小时可用率，只接受回环或私网来源。
+- 新增用户侧「分组状态」页，内嵌官网状态页，与上游「渠道监控」开关相互独立。
+
+细节见 [FORK_FEATURES.md](./FORK_FEATURES.md) 第 22 节。
+
 ## 2026-11-26：全站字体改为 Plus Jakarta Sans
 
 模型广场引入 Plus Jakarta Sans 后，按要求推广到全站：`main.ts` 全局引入、

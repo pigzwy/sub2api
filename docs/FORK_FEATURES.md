@@ -8,17 +8,18 @@
 
 | 项 | 值 |
 |---|---|
-| 最近补录日期 | 2026-11-26（合并上游 v0.2.23、v0.2.25；更新第 17、18 节并新增第 20、21 节；其余章节未作全量重审） |
-| 上游基线 | `0f6671457`（版本文件 `0.2.25`，已合并入本分支） |
-| 与上述上游基线的共同祖先 | `0f6671457` |
+| 最近补录日期 | 2026-11-30（合并上游 v0.2.26；新增第 23 节；其余章节未作全量重审） |
+| 上游基线 | `f53641e53`（版本文件 `0.2.26`，已合并入本分支） |
+| 与上述上游基线的共同祖先 | `f53641e53` |
 | 差异规模 | 以以下重新核对命令为准 |
 
-2026-11-25 从 `77cbfe706` 合并上游至 `0f6671457`；`VERSION` 为 `0.2.25`
-（此前 2026-11-18 从 `2e9437877` 合并至 `2af3f1e15`，`VERSION` 为 `0.2.23`）。
+2026-11-30 从 `0f6671457` 合并上游至 `f53641e53`；`VERSION` 为 `0.2.26`
+（此前 2026-11-25 从 `77cbfe706` 合并至 `0f6671457`，`VERSION` 为 `0.2.25`；
+2026-11-18 从 `2e9437877` 合并至 `2af3f1e15`，`VERSION` 为 `0.2.23`）。
 这里记录已合并基线，不表示当前远端上游没有更新。
 
-本文件以 `request-audit` 为记录对象；最近一次功能发布为 `9ffc80e8b`，
-包含上述上游基线、模型广场版式调整、Infini V2 认证及 OpenAI 同步请求开关。仓库没有可访问的 GitHub Wiki remote，
+本文件以 `request-audit` 为记录对象；最近一次合并为 `4dddf968f`，
+包含上述上游基线与 MCP 授权写权限（第 23 节）。仓库没有可访问的 GitHub Wiki remote，
 因此本文件和 [MERGE_RECORDS.md](./MERGE_RECORDS.md) 是当前可发布的二开记录。
 
 重新核对清单：
@@ -145,6 +146,7 @@ PR #8 的空通道标识隐藏同步纳入，既有 Stripe 六标及 USDT 网络
 | OpenAI API Key 账号同步请求开关 | ✅ | ✅ | — | — | 账号 extra `openai_sync_upstream_disabled` |
 | 全站数字与拉丁字体 | — | ✅ | — | — | — |
 | 官网价格与状态对接（模型广场内嵌、状态接口、分组状态页） | ✅ | ✅ | — | — | `group_status_enabled` 1 项 + 环境变量 `SITE_STATUS_ENABLED` |
+| MCP 授权申请写权限（`mcp:write` scope） | ✅ | ✅ | — | — | — |
 
 ---
 
@@ -1247,6 +1249,34 @@ iframe 内嵌 `https://www.pigcode.ai/status.html?embed=1`，后台与官网看�
 
 模型广场的内嵌暂时没有改用 `SiteEmbedFrame`，逻辑是同一套，后续可以合并。
 
+---
+
+## 23. MCP 授权申请写权限（2026-11-30）
+
+上游提供 OAuth 认证的管理 MCP（上游 PR #8389，2026-10-30 合并），授权确认页始终默认「只读」，
+OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、管理个人 API Key）时，无法在授权请求里
+表达这一意图，用户不手动改下拉框就会得到只读授权。本分支（PR #21）增加 `mcp:write` scope：
+
+- **发现元数据**：`/.well-known/oauth-protected-resource*` 与 `/.well-known/oauth-authorization-server`
+  的 `scopes_supported` 改为 `["mcp", "mcp:write"]`（`handler/mcp_oauth_handler.go`）。
+  `WWW-Authenticate` 仍为 `scope="mcp"`，不变。
+- **授权校验**（`service/mcp_oauth_service.go`，常量 `MCPOAuthWriteScope`）：`scope` 接受空、`mcp`、
+  `mcp:write`，其它值返回 `invalid_scope`。`GET /api/v1/user/mcp/authorize` 预览返回规范化后的
+  请求 scope。
+- **最终权限仍由用户决定**：`Decide` 只看用户提交的 `read_only`。`POST /api/v1/mcp/oauth/token` 返回
+  实际授予的 scope（`read_only=false` 为 `mcp:write`，否则为 `mcp`）；对只读授权用 `scope=mcp:write`
+  刷新令牌会被拒绝（RFC 6749 §6，禁止刷新时扩大权限）。
+- **授权页**（`views/auth/MCPOAuthAuthorizeView.vue`、`api/mcp.ts`）：请求 `mcp:write` 时默认选中
+  「允许修改」，并显示 `mcp.requestedWriteHint` 提示（授权后应用可创建和管理 API Key）；用户仍可在
+  同意前改回「只读」。不带 scope 或带 `scope=mcp` 的老客户端行为不变。
+- 无数据库迁移、无设置项。测试：`mcp_oauth_service_test.go`、`handler/mcp_oauth_handler_test.go`、
+  `server/routes/mcp_oauth_test.go`、`views/auth/__tests__/MCPOAuthAuthorizeView.spec.ts`。
+
+**合并注意**：上述文件均为上游文件，本地是在其中追加分支逻辑。v0.2.26 合并时，上游 PR #9027 把授权页的
+原生 `<select>` 换成公共 `Select` 组件，与本地改动冲突；处理方式是采用上游 `Select`，再把本地的
+`aria-describedby` 条件与 `mcp-requested-write-hint` 提示加回。上游若自行支持写权限 scope，按长期合并
+规则改用上游实现并删除本节。
+
 ## 媒体转存与异步图片对象存储的补充说明
 
 上游 `docs/ASYNC_IMAGE_TASKS.md` 描述的是异步图片任务与 `image_storage`。本分支在其基础上增加了**独立的媒体对象存储**（视频 + TTS 音频），与图片存储互不影响：
@@ -1293,6 +1323,12 @@ iframe 内嵌 `https://www.pigcode.ai/status.html?embed=1`，后台与官网看�
    - `frontend/tailwind.config.js`：重定义了 `primary`（浅/深面中性暖石与深海灰蓝）、`gray.50-300`（仅浅阶暖化，`400-950` 保持 Tailwind 原冷灰）、`dark`（`#0a0f1a` / `#070b14` / `#101724` / `#1f2b40`）以及 `mesh-gradient: 'none'`、`shadow-glow` 去黄。上游若新增颜色或动画，合并时应保留上述色板与去黄设置。
    - `frontend/src/styles/theme-overrides.css`（由 `frontend/src/main.ts` 在 `style.css` 之后单独引入）：包含全站方案 B+ 交互覆写区（裸写 `bg-primary-500/600 text-white` 的主按钮、带/不带 `role="switch"` 的全部圆角胶囊开关、`peer-checked:` 复选框开关、暗色纯白主按钮内 `.text-white` / `.border-white` 加载转圈，以及步骤圆点/勾选圆点反色）。**必须保持独立文件并在 `style.css` 之后引入**，确保输出严格位于 Tailwind 变体类之后且不被 `style.css` 内的 `@apply` 克隆膨胀；合并上游改动 `main.ts` 时保留该 `import` 即可。
    - `frontend/src/components/common/DataTable.vue`：固定列（`.sticky-col` / `.sticky-header-cell`）背景与移动端卡片统一为 `#ffffff` / `#fafaf8`（浅色）与 `#101724` / `#162033`（深色），避免与表体产生两段色差；另有少量视图暗色硬编码（`styles/onboarding.css`、`SettingsView.vue`、`RelayPulseMatrix.vue`、`AliyunCaptchaWidget.vue`）按同色板对齐。
+
+9. **MCP OAuth 授权链路**（2026-11-30 引入，第 23 节）：`service/mcp_oauth_service.go`、
+   `handler/mcp_oauth_handler.go`、`frontend/src/views/auth/MCPOAuthAuthorizeView.vue`、
+   `frontend/src/api/mcp.ts` 与 `i18n/locales/{zh,en}/mcp.ts` 均为上游文件。上游改授权页或 scope 校验时
+   保住三点即可：`scopes_supported` 含 `mcp:write`；令牌接口返回实际授予的 scope 并拒绝刷新时升权；
+   授权页在 `consent.scope === 'mcp:write'` 时默认「允许修改」并显示提示。
 
 **Go 版本升级必查 Dockerfile**：上游 v0.1.177 把 `backend/go.mod` 升到 1.26.6、四处 workflow 断言也同步改了，**但漏了三个 Dockerfile**（根 `Dockerfile`、`deploy/Dockerfile`、`backend/Dockerfile`），它们仍钉在 `golang:1.26.5-alpine`。官方 golang 镜像设了 `GOTOOLCHAIN=local`，容器里的 Go 低于 go.mod 要求时不会自动下载工具链，直接报 `go.mod requires go >= 1.26.6 (running go 1.26.5; GOTOOLCHAIN=local)`，镜像构建在 `go mod download` 一步失败。本分支已在 2026-08-15 修正为 1.26.6。
 注意上游 `DEV_GUIDE.md` 的升级指引只列了 go.mod 与四处 workflow 断言，**没有提 Dockerfile**——这正是它自己翻车的原因。合并任何带 Go 版本变更的上游代码时，务必执行：
