@@ -80,6 +80,13 @@ export default {
           enabled: '启用分组状态',
           enabledHint: '与上方「渠道监控」相互独立：只开这一项，用户看到的状态与官网一致；想恢复自带的渠道状态，关掉这一项并打开渠道监控即可。',
         },
+        mcpAccess: {
+          title: 'MCP 接入',
+          description: '控制平台管理 MCP：用户侧边栏的「MCP 接入」入口，以及 MCP 与其 OAuth 授权的全部接口。默认关闭。',
+          enabled: '启用 MCP 接入',
+          enabledHint: '关闭后菜单隐藏，MCP 与 OAuth 接口返回不可用，已授权的客户端也无法继续调用；重新打开后已有授权恢复可用。切换立即生效，无需重启。',
+          notConfigured: '部署配置未设置 MCP_PUBLIC_URL，打开此开关也不会生效。',
+        },
         modelPlaza: {
           title: '模型广场',
           description: '以分组为单位向访客展示可用模型与价格的公开页面。默认关闭。',

@@ -464,20 +464,29 @@ func TestSettingService_GetPublicSettings_PaymentBalanceDisabledStrictTrue(t *te
 
 func TestSettingService_GetPublicSettings_MCPEnabledFollowsExplicitPublicURL(t *testing.T) {
 	for _, tc := range []struct {
-		publicURL, frontendURL string
-		want                   bool
+		publicURL, frontendURL, accessEnabled string
+		want                                  bool
 	}{
-		{"https://api.example.com/api/v1/mcp", "", true},
+		{"https://api.example.com/api/v1/mcp", "", "true", true},
 		// A frontend URL alone never enables MCP.
-		{"", "https://platform.example.com", false},
-		{"  ", "", false},
+		{"", "https://platform.example.com", "true", false},
+		{"  ", "", "true", false},
+		// [FORK] The admin switch must also be on; it defaults to off.
+		{"https://api.example.com/api/v1/mcp", "", "false", false},
+		{"https://api.example.com/api/v1/mcp", "", "", false},
 	} {
 		cfg := &config.Config{MCP: config.MCPConfig{PublicURL: tc.publicURL}}
 		cfg.Server.FrontendURL = tc.frontendURL
-		settings, err := NewSettingService(&settingPublicRepoStub{values: map[string]string{}}, cfg).GetPublicSettings(context.Background())
+		values := map[string]string{}
+		if tc.accessEnabled != "" {
+			values[SettingKeyMCPAccessEnabled] = tc.accessEnabled
+		}
+		svc := NewSettingService(&settingPublicRepoStub{values: values}, cfg)
+		settings, err := svc.GetPublicSettings(context.Background())
 		require.NoError(t, err)
 		require.Equal(t, tc.want, settings.MCPEnabled, tc)
-		payload, err := NewSettingService(&settingPublicRepoStub{values: map[string]string{}}, cfg).GetPublicSettingsForInjection(context.Background())
+		require.Equal(t, tc.want, svc.MCPAccessEnabled(context.Background()), tc)
+		payload, err := NewSettingService(&settingPublicRepoStub{values: values}, cfg).GetPublicSettingsForInjection(context.Background())
 		require.NoError(t, err)
 		encoded, err := json.Marshal(payload)
 		require.NoError(t, err)

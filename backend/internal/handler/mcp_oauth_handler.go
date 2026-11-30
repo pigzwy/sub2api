@@ -35,9 +35,13 @@ func (h *MCPOAuthHandler) Service() *service.MCPOAuthService { return h.oauth }
 // ResourceURL is anchored to operator configuration, never the request Host or
 // forwarded headers. MCP stays disabled until MCP_PUBLIC_URL is set explicitly,
 // so upgrading never exposes client registration or management tools.
-func (h *MCPOAuthHandler) ResourceURL(_ context.Context) (string, error) {
+func (h *MCPOAuthHandler) ResourceURL(ctx context.Context) (string, error) {
 	if h.cfg == nil || !h.cfg.MCP.Enabled() {
 		return "", errors.New("MCP is disabled; set MCP_PUBLIC_URL to enable it")
+	}
+	// [FORK] The administrator switch closes MCP at runtime without changing the deployment.
+	if h.settings != nil && !h.settings.MCPAccessEnabled(ctx) {
+		return "", errors.New("MCP is disabled by the administrator")
 	}
 	configured := config.MCPConfig{PublicURL: h.cfg.MCP.PublicURL}
 	if err := configured.Validate(); err != nil || configured.PublicURL == "" {

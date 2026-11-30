@@ -435,6 +435,8 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		PluginManagementEnabled: settings.PluginManagementEnabled,
 		ModelPlazaDescription:   settings.ModelPlazaDescription,
 		GroupStatusEnabled:      settings.GroupStatusEnabled,
+		MCPAccessEnabled:        settings.MCPAccessEnabled,
+		MCPConfigured:           settings.MCPConfigured,
 
 		AffiliateEnabled: settings.AffiliateEnabled,
 

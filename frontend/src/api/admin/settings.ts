@@ -766,6 +766,9 @@ export interface SystemSettings {
   // Model Plaza feature switches + description
   model_plaza_enabled: boolean;
   group_status_enabled: boolean;
+  // [FORK] Management MCP admin switch; mcp_configured is read-only (deployment MCP_PUBLIC_URL).
+  mcp_access_enabled: boolean;
+  mcp_configured: boolean;
   model_plaza_require_auth: boolean;
   model_plaza_description: string;
   plugin_management_enabled: boolean;
@@ -1096,6 +1099,7 @@ export interface UpdateSettingsRequest {
   // Model Plaza feature switches + description
   model_plaza_enabled?: boolean;
   group_status_enabled?: boolean;
+  mcp_access_enabled?: boolean;
   model_plaza_require_auth?: boolean;
   model_plaza_description?: string;
   plugin_management_enabled?: boolean;

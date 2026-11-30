@@ -7526,6 +7526,37 @@
           </div>
         </div>
 
+        <div class="card" data-testid="mcp-access-settings">
+          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+              {{ t('admin.settings.features.mcpAccess.title') }}
+            </h2>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {{ t('admin.settings.features.mcpAccess.description') }}
+            </p>
+          </div>
+          <div class="space-y-5 p-6">
+            <div class="flex items-center justify-between">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t('admin.settings.features.mcpAccess.enabled') }}
+                </label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.mcpAccess.enabledHint') }}
+                </p>
+              </div>
+              <Toggle v-model="form.mcp_access_enabled" data-testid="mcp-access-toggle" />
+            </div>
+            <p
+              v-if="!form.mcp_configured"
+              data-testid="mcp-not-configured"
+              class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-900/20 dark:text-amber-300"
+            >
+              {{ t('admin.settings.features.mcpAccess.notConfigured') }}
+            </p>
+          </div>
+        </div>
+
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
             <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
@@ -10458,6 +10489,8 @@ const form = reactive<SettingsForm>({
   // Model Plaza feature switches + description
   model_plaza_enabled: false,
   group_status_enabled: false,
+  mcp_access_enabled: false,
+  mcp_configured: false,
   model_plaza_require_auth: false,
   model_plaza_description: '',
   // Plugin management menu visibility; plugin runtime is unaffected.
@@ -12418,6 +12451,7 @@ async function saveSettings() {
       // Model Plaza feature switches + description
       model_plaza_enabled: form.model_plaza_enabled,
       group_status_enabled: form.group_status_enabled,
+      mcp_access_enabled: form.mcp_access_enabled,
       model_plaza_require_auth: form.model_plaza_require_auth,
       model_plaza_description: form.model_plaza_description,
       plugin_management_enabled: form.plugin_management_enabled,

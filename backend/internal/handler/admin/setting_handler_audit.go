@@ -600,6 +600,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.GroupStatusEnabled != after.GroupStatusEnabled {
 		changed = append(changed, "group_status_enabled")
 	}
+	if before.MCPAccessEnabled != after.MCPAccessEnabled {
+		changed = append(changed, "mcp_access_enabled")
+	}
 	if before.AffiliateEnabled != after.AffiliateEnabled {
 		changed = append(changed, "affiliate_enabled")
 	}
