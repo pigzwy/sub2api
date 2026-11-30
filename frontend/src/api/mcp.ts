@@ -1,6 +1,7 @@
 import { apiClient } from './client'
 
 export type MCPAccessScope = 'user' | 'admin'
+export type MCPOAuthScope = 'mcp' | 'mcp:write'
 
 export interface MCPGrant {
   id: string
@@ -31,7 +32,7 @@ export interface MCPConsent {
   client_name: string
   redirect_uri: string
   resource: string
-  scope: 'mcp'
+  scope: MCPOAuthScope
 }
 
 export interface MCPAuthorizationDecision {

@@ -41,18 +41,27 @@
         <p v-if="authStore.user?.email" class="break-all text-sm text-gray-600 dark:text-gray-300">{{ t('mcp.signedInAs', { email: authStore.user.email }) }}</p>
         <div>
           <label for="mcp-consent-scope" class="input-label">{{ t('mcp.scope') }}</label>
-          <select id="mcp-consent-scope" v-model="scope" class="input" :disabled="submitting" aria-describedby="mcp-scope-hint">
-            <option value="user">{{ t('mcp.userScope') }}</option>
-            <option v-if="authStore.isAdmin" value="admin">{{ t('mcp.adminScope') }}</option>
-          </select>
+          <Select id="mcp-consent-scope" :model-value="scope" :options="scopeOptions" :disabled="submitting" aria-describedby="mcp-scope-hint" @update:model-value="setScope" />
           <p id="mcp-scope-hint" class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ scope === 'admin' ? t('mcp.adminScopeHint') : t('mcp.userScopeHint') }}</p>
         </div>
         <div>
           <label for="mcp-consent-permissions" class="input-label">{{ t('mcp.permissions') }}</label>
-          <select id="mcp-consent-permissions" v-model="readOnly" class="input" :disabled="submitting" aria-describedby="mcp-permissions-hint">
-            <option :value="true">{{ t('mcp.readOnly') }}</option>
-            <option :value="false">{{ t('mcp.readWrite') }}</option>
-          </select>
+          <Select
+            id="mcp-consent-permissions"
+            :model-value="readOnly"
+            :options="permissionOptions"
+            :disabled="submitting"
+            :aria-describedby="consent.scope === 'mcp:write' ? 'mcp-requested-write-hint mcp-permissions-hint' : 'mcp-permissions-hint'"
+            @update:model-value="setReadOnly"
+          />
+          <p
+            v-if="consent.scope === 'mcp:write'"
+            id="mcp-requested-write-hint"
+            data-testid="requested-write-hint"
+            class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-900/20 dark:text-amber-300"
+          >
+            {{ t('mcp.requestedWriteHint') }}
+          </p>
           <p id="mcp-permissions-hint" class="mt-2 text-xs" :class="readOnly ? 'text-gray-500 dark:text-gray-400' : 'text-amber-700 dark:text-amber-400'">{{ readOnly ? t('mcp.readOnlyHint') : t('mcp.readWriteHint') }}</p>
           <p v-if="scope === 'admin' && !readOnly" data-testid="admin-write-hint" class="mt-1 text-xs text-amber-700 dark:text-amber-400">{{ t('mcp.adminWriteHint') }}</p>
         </div>
@@ -71,8 +80,9 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { mcpAPI, type MCPAccessScope, type MCPAuthorization, type MCPConsent } from '@/api/mcp'
+import { mcpAPI, type MCPAccessScope, type MCPAuthorization, type MCPConsent, type MCPOAuthScope } from '@/api/mcp'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
+import Select from '@/components/common/Select.vue'
 import { Icon } from '@/components/icons'
 import { isStepUpBlocked, isStepUpCancelled, stepUpBlockReason, useStepUp } from '@/composables/useStepUp'
 import { useAuthStore } from '@/stores/auth'
@@ -92,6 +102,24 @@ let authorization: MCPAuthorization | null = null
 let generation = 0
 const redirectOrigin = computed(() => consent.value ? new URL(consent.value.redirect_uri).origin : '')
 
+const scopeOptions = computed(() => [
+  { value: 'user', label: t('mcp.userScope') },
+  ...(authStore.isAdmin ? [{ value: 'admin', label: t('mcp.adminScope') }] : [])
+])
+
+const permissionOptions = computed(() => [
+  { value: true, label: t('mcp.readOnly') },
+  { value: false, label: t('mcp.readWrite') }
+])
+
+function setScope(value: string | number | boolean | null): void {
+  scope.value = value === 'admin' ? 'admin' : 'user'
+}
+
+function setReadOnly(value: string | number | boolean | null): void {
+  readOnly.value = value !== false
+}
+
 function errorMessage(error: unknown, fallback: string): string {
   const message = (error as { message?: unknown } | null)?.message
   return typeof message === 'string' && message ? message : fallback
@@ -109,15 +137,16 @@ function parseAuthorization(): MCPAuthorization {
   }
   if (required.some(key => !values[key]) || values.response_type !== 'code' ||
     values.code_challenge_method !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(values.code_challenge) ||
-    (values.scope !== undefined && values.scope !== '' && values.scope !== 'mcp')) {
+    (values.scope !== undefined && values.scope !== '' && values.scope !== 'mcp' && values.scope !== 'mcp:write')) {
     throw new Error(t('mcp.invalidRequest'))
   }
   return values as unknown as MCPAuthorization
 }
 
 function validatePreview(result: MCPConsent, request: MCPAuthorization): void {
+  const expectedScope: MCPOAuthScope = request.scope === 'mcp:write' ? 'mcp:write' : 'mcp'
   if (result.client_id !== request.client_id || result.redirect_uri !== request.redirect_uri ||
-    result.resource !== request.resource || result.scope !== 'mcp' || typeof result.client_name !== 'string') {
+    result.resource !== request.resource || result.scope !== expectedScope || typeof result.client_name !== 'string') {
     throw new Error(t('mcp.invalidRequest'))
   }
   const redirect = new URL(result.redirect_uri)
@@ -144,6 +173,7 @@ async function loadConsent(): Promise<void> {
     validatePreview(result, request)
     authorization = Object.freeze({ ...request })
     consent.value = result
+    readOnly.value = result.scope !== 'mcp:write'
   } catch (error) {
     if (current === generation) previewError.value = errorMessage(error, t('mcp.consentLoadFailed'))
   } finally {
