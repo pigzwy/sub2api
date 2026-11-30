@@ -1266,9 +1266,16 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
 - **最终权限仍由用户决定**：`Decide` 只看用户提交的 `read_only`。`POST /api/v1/mcp/oauth/token` 返回
   实际授予的 scope（`read_only=false` 为 `mcp:write`，否则为 `mcp`）；对只读授权用 `scope=mcp:write`
   刷新令牌会被拒绝（RFC 6749 §6，禁止刷新时扩大权限）。
-- **授权页**（`views/auth/MCPOAuthAuthorizeView.vue`、`api/mcp.ts`）：请求 `mcp:write` 时默认选中
-  「允许修改」，并显示 `mcp.requestedWriteHint` 提示（授权后应用可创建和管理 API Key）；用户仍可在
-  同意前改回「只读」。不带 scope 或带 `scope=mcp` 的老客户端行为不变。
+- **授权页**（`views/auth/MCPOAuthAuthorizeView.vue`、`api/mcp.ts`）：请求 `mcp:write` 时显示写权限提示
+  （授权后应用可创建和管理 API Key），默认值按回调地址区分：
+  - 回调到本机回环地址（`localhost`、`127.0.0.1`、`[::1]`，按浏览器解析后的主机名判断）的客户端，
+    默认选中「允许修改」，提示为 `mcp.requestedWriteHint`；
+  - 回调到其它地址的客户端一律默认「只读」，提示改为 `mcp.requestedWriteHintReadOnlyDefault`，由用户
+    自己决定是否改为「允许修改」。客户端注册是匿名的，外部回调的授权链接可能来自任何人，默认只读可避免
+    用户不细看就把可创建 API Key 的权限交给对方。
+  - 用户把访问范围切到「管理员」时，操作权限重置为「只读」，管理员写权限必须在切换后单独再选。
+  - 最终授予的权限始终以用户提交的选择为准；不带 scope 或带 `scope=mcp` 的老客户端行为不变（默认只读、
+    不显示写权限提示）。
 - 无数据库迁移、无设置项。测试：`mcp_oauth_service_test.go`、`handler/mcp_oauth_handler_test.go`、
   `server/routes/mcp_oauth_test.go`、`views/auth/__tests__/MCPOAuthAuthorizeView.spec.ts`。
 
@@ -1328,7 +1335,7 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
    `handler/mcp_oauth_handler.go`、`frontend/src/views/auth/MCPOAuthAuthorizeView.vue`、
    `frontend/src/api/mcp.ts` 与 `i18n/locales/{zh,en}/mcp.ts` 均为上游文件。上游改授权页或 scope 校验时
    保住三点即可：`scopes_supported` 含 `mcp:write`；令牌接口返回实际授予的 scope 并拒绝刷新时升权；
-   授权页在 `consent.scope === 'mcp:write'` 时默认「允许修改」并显示提示。
+   授权页只对本机回环回调的 `mcp:write` 请求默认「允许修改」、外部回调默认只读，切到管理员范围时重置为只读。
 
 **Go 版本升级必查 Dockerfile**：上游 v0.1.177 把 `backend/go.mod` 升到 1.26.6、四处 workflow 断言也同步改了，**但漏了三个 Dockerfile**（根 `Dockerfile`、`deploy/Dockerfile`、`backend/Dockerfile`），它们仍钉在 `golang:1.26.5-alpine`。官方 golang 镜像设了 `GOTOOLCHAIN=local`，容器里的 Go 低于 go.mod 要求时不会自动下载工具链，直接报 `go.mod requires go >= 1.26.6 (running go 1.26.5; GOTOOLCHAIN=local)`，镜像构建在 `go mod download` 一步失败。本分支已在 2026-08-15 修正为 1.26.6。
 注意上游 `DEV_GUIDE.md` 的升级指引只列了 go.mod 与四处 workflow 断言，**没有提 Dockerfile**——这正是它自己翻车的原因。合并任何带 Go 版本变更的上游代码时，务必执行：
