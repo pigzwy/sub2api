@@ -318,6 +318,17 @@ func (s *SettingService) GetFrontendURL(ctx context.Context) string {
 }
 
 // GetPublicSettings 获取公开设置（无需登录）
+// MCPAccessEnabled reports whether the management MCP is open [FORK]: the deployment set
+// MCP_PUBLIC_URL and the administrator switch is on. It reads the cached public settings,
+// which are invalidated on every settings update, so MCP requests do not query the database.
+func (s *SettingService) MCPAccessEnabled(ctx context.Context) bool {
+	if s == nil {
+		return false
+	}
+	settings, err := s.GetPublicSettings(ctx)
+	return err == nil && settings != nil && settings.MCPEnabled
+}
+
 func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings, error) {
 	if cached := s.cachedPublicSettings(time.Now().UnixNano()); cached != nil {
 		return cached, nil
@@ -448,6 +459,7 @@ func (s *SettingService) loadPublicSettings(ctx context.Context) (*PublicSetting
 		SettingKeyModelPlazaEnabled,
 		SettingKeyModelPlazaRequireAuth,
 		SettingKeyGroupStatusEnabled,
+		SettingKeyMCPAccessEnabled,
 		SettingKeyPluginManagementEnabled,
 		SettingKeyAffiliateEnabled,
 		SettingKeyCheckinEnabled,
@@ -558,7 +570,7 @@ func (s *SettingService) loadPublicSettings(ctx context.Context) (*PublicSetting
 		WeChatOAuthMPEnabled:                weChatMPEnabled,
 		WeChatOAuthMobileEnabled:            weChatMobileEnabled,
 		BackendModeEnabled:                  settings[SettingKeyBackendModeEnabled] == "true",
-		MCPEnabled:                          s.cfg != nil && s.cfg.MCP.Enabled(),
+		MCPEnabled:                          s.cfg != nil && s.cfg.MCP.Enabled() && settings[SettingKeyMCPAccessEnabled] == "true",
 		PaymentEnabled:                      settings[SettingPaymentEnabled] == "true",
 		PaymentBalanceDisabled:              settings[SettingBalancePayDisabled] == "true",
 		OIDCOAuthEnabled:                    oidcEnabled,

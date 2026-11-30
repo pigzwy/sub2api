@@ -341,6 +341,10 @@ type SystemSettings struct {
 	GroupStatusEnabled      bool   `json:"group_status_enabled"`
 	PluginManagementEnabled bool   `json:"plugin_management_enabled"`
 
+	// Management MCP switch [FORK]; MCPConfigured is read-only (deployment MCP_PUBLIC_URL).
+	MCPAccessEnabled bool `json:"mcp_access_enabled"`
+	MCPConfigured    bool `json:"mcp_configured"`
+
 	// 风控中心功能开关
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 

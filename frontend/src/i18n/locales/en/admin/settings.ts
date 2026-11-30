@@ -80,6 +80,13 @@ export default {
           enabled: 'Enable group status',
           enabledHint: 'Independent of Channel Monitor above: turn on only this one and users see the same status as the website; to go back to the built-in channel status, turn this off and turn Channel Monitor on.',
         },
+        mcpAccess: {
+          title: 'MCP Access',
+          description: 'Controls the management MCP: the "MCP Access" entry in the user sidebar and every MCP and MCP OAuth endpoint. Off by default.',
+          enabled: 'Enable MCP access',
+          enabledHint: 'When off, the menu is hidden, MCP and OAuth endpoints report unavailable, and authorized clients cannot make calls; existing authorizations work again once it is turned back on. Takes effect immediately without a restart.',
+          notConfigured: 'MCP_PUBLIC_URL is not set in the deployment, so turning this on has no effect.',
+        },
         modelPlaza: {
           title: 'Model Plaza',
           description: 'A public page showcasing available models and pricing by group. Disabled by default.',

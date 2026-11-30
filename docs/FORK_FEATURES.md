@@ -147,6 +147,7 @@ PR #8 的空通道标识隐藏同步纳入，既有 Stripe 六标及 USDT 网络
 | 全站数字与拉丁字体 | — | ✅ | — | — | — |
 | 官网价格与状态对接（模型广场内嵌、状态接口、分组状态页） | ✅ | ✅ | — | — | `group_status_enabled` 1 项 + 环境变量 `SITE_STATUS_ENABLED` |
 | MCP 授权申请写权限（`mcp:write` scope） | ✅ | ✅ | — | — | — |
+| MCP 后台开关 | ✅ | ✅ | — | 仍需部署 `MCP_PUBLIC_URL` | `mcp_access_enabled` 1 项 |
 
 ---
 
@@ -1279,6 +1280,18 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
 - 无数据库迁移、无设置项。测试：`mcp_oauth_service_test.go`、`handler/mcp_oauth_handler_test.go`、
   `server/routes/mcp_oauth_test.go`、`views/auth/__tests__/MCPOAuthAuthorizeView.spec.ts`。
 
+**后台开关（2026-11-30）**：上游只用部署配置 `MCP_PUBLIC_URL` 决定 MCP 开关，改动要改环境变量并重建容器。本分支增加
+系统设置 `mcp_access_enabled`（「功能」页「MCP 接入」卡片，默认关闭），MCP 在**部署地址已配置且开关打开**时才开放：
+
+- 公开设置的 `mcp_enabled`（侧栏「MCP 接入」菜单）取两者同时成立；`SettingService.MCPAccessEnabled` 读取已缓存的
+  公开设置（保存设置时立即失效），不额外查库。
+- `MCPOAuthHandler.ResourceURL` 在开关关闭时报错，于是 MCP 传输接口、OAuth 发现、注册、换令牌、撤销以及用户侧
+  授权页接口全部返回 503；已签发的令牌也无法使用，重新打开后恢复。切换立即生效，无需重启。
+- 后台设置接口另返回只读的 `mcp_configured`（部署是否设置了 `MCP_PUBLIC_URL`），未配置时设置卡片提示开关不会生效。
+- 改动沿用「分组状态」开关的设置链路（`domain_constants`、`setting_parse`、`setting_update`、`setting_public`、
+  `settings_view`、DTO、管理端读写与审计），测试见 `handler/mcp_oauth_handler_test.go` 的
+  `TestMCPOAuthHandlerAdminSwitchClosesMCP`、`setting_service_public_test.go` 与 `SettingsView.spec.ts`。
+
 **合并注意**：上述文件均为上游文件，本地是在其中追加分支逻辑。v0.2.26 合并时，上游 PR #9027 把授权页的
 原生 `<select>` 换成公共 `Select` 组件，与本地改动冲突；处理方式是采用上游 `Select`，再把本地的
 `aria-describedby` 条件与 `mcp-requested-write-hint` 提示加回。上游若自行支持写权限 scope，按长期合并
@@ -1335,7 +1348,7 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
    `handler/mcp_oauth_handler.go`、`frontend/src/views/auth/MCPOAuthAuthorizeView.vue`、
    `frontend/src/api/mcp.ts` 与 `i18n/locales/{zh,en}/mcp.ts` 均为上游文件。上游改授权页或 scope 校验时
    保住三点即可：`scopes_supported` 含 `mcp:write`；令牌接口返回实际授予的 scope 并拒绝刷新时升权；
-   授权页只对本机回环回调的 `mcp:write` 请求默认「允许修改」、外部回调默认只读，切到管理员范围时重置为只读。
+   授权页只对本机回环回调的 `mcp:write` 请求默认「允许修改」、外部回调默认只读，切到管理员范围时重置为只读；`ResourceURL` 保留后台开关 `mcp_access_enabled` 的判断，上游若改用其它方式决定 MCP 是否开启，需把该开关接到新入口。
 
 **Go 版本升级必查 Dockerfile**：上游 v0.1.177 把 `backend/go.mod` 升到 1.26.6、四处 workflow 断言也同步改了，**但漏了三个 Dockerfile**（根 `Dockerfile`、`deploy/Dockerfile`、`backend/Dockerfile`），它们仍钉在 `golang:1.26.5-alpine`。官方 golang 镜像设了 `GOTOOLCHAIN=local`，容器里的 Go 低于 go.mod 要求时不会自动下载工具链，直接报 `go.mod requires go >= 1.26.6 (running go 1.26.5; GOTOOLCHAIN=local)`，镜像构建在 `go mod download` 一步失败。本分支已在 2026-08-15 修正为 1.26.6。
 注意上游 `DEV_GUIDE.md` 的升级指引只列了 go.mod 与四处 workflow 断言，**没有提 Dockerfile**——这正是它自己翻车的原因。合并任何带 Go 版本变更的上游代码时，务必执行：

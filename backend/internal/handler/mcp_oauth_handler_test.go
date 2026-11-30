@@ -60,6 +60,17 @@ func (r *handlerMCPSettings) GetValue(_ context.Context, key string) (string, er
 	return r.values[key], nil
 }
 
+// GetMultiple backs the public settings read that gates MCP on the admin switch.
+func (r *handlerMCPSettings) GetMultiple(_ context.Context, keys []string) (map[string]string, error) {
+	out := make(map[string]string, len(keys))
+	for _, key := range keys {
+		if value, ok := r.values[key]; ok {
+			out[key] = value
+		}
+	}
+	return out, nil
+}
+
 type handlerMCPCache struct {
 	service.TotpCache
 	granted bool
@@ -80,7 +91,7 @@ func newHandlerMCPFixture(t *testing.T) (*MCPOAuthHandler, *handlerMCPRepo, *han
 	cfg.Server.FrontendURL = "https://platform.example.com"
 	repo := &handlerMCPRepo{}
 	users := &handlerMCPUsers{user: &service.User{ID: 7, Role: service.RoleAdmin, Status: service.StatusActive, TotpEnabled: true}}
-	settings := service.NewSettingService(&handlerMCPSettings{values: map[string]string{service.SettingKeyStepUpEnabled: "true"}}, cfg)
+	settings := service.NewSettingService(&handlerMCPSettings{values: map[string]string{service.SettingKeyStepUpEnabled: "true", service.SettingKeyMCPAccessEnabled: "true"}}, cfg)
 	cache := &handlerMCPCache{}
 	totp := service.NewTotpService(users, nil, cache, settings, nil, nil)
 	oauth := service.NewMCPOAuthService(repo, users)
@@ -144,7 +155,7 @@ func TestMCPOAuthHandlerResourceURLTrustedConfiguration(t *testing.T) {
 			cfg.Server.FrontendURL = tt.frontend
 			var settings *service.SettingService
 			if tt.stored != "" {
-				settings = service.NewSettingService(&handlerMCPSettings{values: map[string]string{service.SettingKeyFrontendURL: tt.stored}}, cfg)
+				settings = service.NewSettingService(&handlerMCPSettings{values: map[string]string{service.SettingKeyFrontendURL: tt.stored, service.SettingKeyMCPAccessEnabled: "true"}}, cfg)
 			}
 			h := NewMCPOAuthHandler(nil, nil, nil, settings, cfg)
 			got, err := h.ResourceURL(context.Background())
@@ -484,7 +495,7 @@ func TestMCPOAuthHandlerAdminWriteAlwaysRequiresStepUp(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h, repo, users, cache := newHandlerMCPFixture(t)
 			// Global step-up is disabled; write grants still need verification.
-			h.settings = service.NewSettingService(&handlerMCPSettings{values: map[string]string{service.SettingKeyStepUpEnabled: "false"}}, h.cfg)
+			h.settings = service.NewSettingService(&handlerMCPSettings{values: map[string]string{service.SettingKeyStepUpEnabled: "false", service.SettingKeyMCPAccessEnabled: "true"}}, h.cfg)
 			users.user.TotpEnabled = tt.totp
 			cache.granted = tt.granted
 			input := service.MCPOAuthConsentInput{Authorization: handlerMCPAuthorization(repo.clientID), Approved: true, Scope: service.MCPScopeAdmin, ReadOnly: tt.readOnly}
@@ -564,4 +575,41 @@ func TestMCPOAuthHandlerBrowserEndpointsRequireSession(t *testing.T) {
 	}
 	require.Zero(t, repo.reads)
 	require.Zero(t, repo.writes)
+}
+
+// [FORK] With MCP_PUBLIC_URL configured, the administrator switch alone decides whether MCP is open.
+func TestMCPOAuthHandlerAdminSwitchClosesMCP(t *testing.T) {
+	cfg := &config.Config{MCP: config.MCPConfig{PublicURL: handlerMCPResource}}
+	for _, tc := range []struct {
+		name   string
+		values map[string]string
+		open   bool
+	}{
+		{"switch never saved", map[string]string{}, false},
+		{"switch off", map[string]string{service.SettingKeyMCPAccessEnabled: "false"}, false},
+		{"switch on", map[string]string{service.SettingKeyMCPAccessEnabled: "true"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := service.NewSettingService(&handlerMCPSettings{values: tc.values}, cfg)
+			h := NewMCPOAuthHandler(nil, nil, nil, settings, cfg)
+			got, err := h.ResourceURL(context.Background())
+			if tc.open {
+				require.NoError(t, err)
+				require.Equal(t, handlerMCPResource, got)
+			} else {
+				require.Error(t, err)
+				require.Empty(t, got)
+			}
+			for _, serve := range []gin.HandlerFunc{h.ResourceMetadata, h.AuthorizationMetadata} {
+				c, rec := handlerMCPContext(t, http.MethodGet, "https://api.example.com/metadata", "", "")
+				serve(c)
+				if tc.open {
+					require.Equal(t, http.StatusOK, rec.Code)
+				} else {
+					require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+					require.Equal(t, "server_error", handlerMCPJSON(t, rec)["error"])
+				}
+			}
+		})
+	}
 }

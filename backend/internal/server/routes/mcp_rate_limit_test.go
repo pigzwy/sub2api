@@ -28,6 +28,7 @@ func newMCPRateLimitEndpoint(t *testing.T, role string, rpm int) (*gin.Engine, s
 	cfg := &config.Config{MCP: config.MCPConfig{PublicURL: "https://mcp.example/api/v1/mcp"}}
 	settings := service.NewSettingService(&mcpRouteSettingsRepo{values: map[string]string{
 		service.SettingKeyPanelRateLimitSettings: string(settingsJSON),
+		service.SettingKeyMCPAccessEnabled:       "true",
 	}}, cfg)
 	oauth, _, _ := newMCPRouteOAuthService(role)
 	scope := service.MCPScopeUser

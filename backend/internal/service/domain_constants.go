@@ -591,6 +591,12 @@ const (
 	// page can be on without the other. Default false.
 	SettingKeyGroupStatusEnabled = "group_status_enabled"
 
+	// SettingKeyMCPAccessEnabled is the administrator switch for the management MCP [FORK].
+	// MCP is available only when the deployment sets MCP_PUBLIC_URL and this switch is on, so
+	// the menu and every MCP/OAuth endpoint can be closed at runtime without a restart.
+	// Default false.
+	SettingKeyMCPAccessEnabled = "mcp_access_enabled"
+
 	// SettingKeyPluginManagementEnabled controls sidebar visibility only; it does
 	// not stop or otherwise change already loaded plugin runtimes.
 	SettingKeyPluginManagementEnabled = "plugin_management_enabled"

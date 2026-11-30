@@ -800,6 +800,45 @@ describe("admin SettingsView payment visible method controls", () => {
     );
   });
 
+  it("shows the MCP access switch, warns when MCP_PUBLIC_URL is missing, and saves the switch", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, mcp_access_enabled: false, mcp_configured: false });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const card = wrapper.get('[data-testid="mcp-access-settings"]');
+    expect(card.find('[data-testid="mcp-not-configured"]').exists()).toBe(true);
+    const toggle = card.get('[data-testid="mcp-access-toggle"]');
+    expect((toggle.element as HTMLInputElement).checked).toBe(false);
+
+    await toggle.setValue(true);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ mcp_access_enabled: true }),
+    );
+    // mcp_configured is read-only and comes from the deployment.
+    expect(updateSettings.mock.calls.at(-1)?.[0]).not.toHaveProperty("mcp_configured");
+  });
+
+  it("loads an enabled MCP switch without the missing-URL warning when MCP is configured", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, mcp_access_enabled: true, mcp_configured: true });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const card = wrapper.get('[data-testid="mcp-access-settings"]');
+    expect(card.find('[data-testid="mcp-not-configured"]').exists()).toBe(false);
+    expect((card.get('[data-testid="mcp-access-toggle"]').element as HTMLInputElement).checked).toBe(true);
+
+    await card.get('[data-testid="mcp-access-toggle"]').setValue(false);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ mcp_access_enabled: false }),
+    );
+  });
+
   it("renders panel rate limit card and saves settings", async () => {
     getPanelRateLimitSettings.mockClear();
     updatePanelRateLimitSettings.mockClear();

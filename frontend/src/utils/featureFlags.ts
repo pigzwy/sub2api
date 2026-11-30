@@ -145,7 +145,8 @@ export const FeatureFlags = {
     mode: 'opt-in',
     label: 'Daily Check-in',
   }),
-  // Read-only: enabled by the deployment's MCP_PUBLIC_URL, not an admin toggle.
+  // On only when the deployment sets MCP_PUBLIC_URL and the admin switch
+  // (mcp_access_enabled) is on; the backend reports the combined result. [FORK]
   mcp: defineFlag({
     key: 'mcp_enabled',
     mode: 'opt-in',

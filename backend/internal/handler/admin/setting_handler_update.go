@@ -359,6 +359,8 @@ type UpdateSettingsRequest struct {
 	ModelPlazaDescription *string `json:"model_plaza_description"`
 	// Group Status page switch [FORK]
 	GroupStatusEnabled *bool `json:"group_status_enabled"`
+	// Management MCP switch [FORK]
+	MCPAccessEnabled *bool `json:"mcp_access_enabled"`
 
 	// Plugin management menu visibility switch; plugin runtime is unaffected.
 	PluginManagementEnabled *bool `json:"plugin_management_enabled"`
@@ -2055,6 +2057,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.GroupStatusEnabled
 		}(),
+		MCPAccessEnabled: func() bool {
+			if req.MCPAccessEnabled != nil {
+				return *req.MCPAccessEnabled
+			}
+			return previousSettings.MCPAccessEnabled
+		}(),
 		ModelPlazaRequireAuth: func() bool {
 			if req.ModelPlazaRequireAuth != nil {
 				return *req.ModelPlazaRequireAuth
@@ -2603,6 +2611,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		ModelPlazaDescription:   updatedSettings.ModelPlazaDescription,
 		GroupStatusEnabled:      updatedSettings.GroupStatusEnabled,
 		PluginManagementEnabled: updatedSettings.PluginManagementEnabled,
+		MCPAccessEnabled:        updatedSettings.MCPAccessEnabled,
+		MCPConfigured:           updatedSettings.MCPConfigured,
 
 		AffiliateEnabled: updatedSettings.AffiliateEnabled,
 

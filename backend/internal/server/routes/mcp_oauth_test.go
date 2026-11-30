@@ -270,7 +270,7 @@ func newMCPOAuthHTTPFixture(t *testing.T, role string) *mcpOAuthHTTPFixture {
 	cfg := &config.Config{MCP: config.MCPConfig{PublicURL: base + "/api/v1/mcp"}}
 	cfg.Server.FrontendURL = base
 	cfg.JWT.Secret = "test-jwt-secret-at-least-thirty-two-bytes"
-	settings := service.NewSettingService(&mcpRouteSettingsRepo{values: map[string]string{service.SettingKeyStepUpEnabled: "false"}}, cfg)
+	settings := service.NewSettingService(&mcpRouteSettingsRepo{values: map[string]string{service.SettingKeyStepUpEnabled: "false", service.SettingKeyMCPAccessEnabled: "true"}}, cfg)
 	oauth, repo, users := newMCPRouteOAuthService(role)
 	// Administrator write grants always pass the real step-up gate.
 	users.user.TotpEnabled = true

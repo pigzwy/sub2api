@@ -240,6 +240,11 @@ type SystemSettings struct {
 	GroupStatusEnabled      bool   `json:"group_status_enabled"`
 	PluginManagementEnabled bool   `json:"plugin_management_enabled"`
 
+	// Management MCP [FORK]: MCPAccessEnabled is the admin switch; MCPConfigured reports whether
+	// the deployment set MCP_PUBLIC_URL (read-only). MCP is available only when both are true.
+	MCPAccessEnabled bool `json:"mcp_access_enabled"`
+	MCPConfigured    bool `json:"mcp_configured"`
+
 	// Claude Code version check
 	MinClaudeCodeVersion string
 	MaxClaudeCodeVersion string
@@ -390,7 +395,7 @@ type PublicSettings struct {
 	WeChatOAuthMPEnabled     bool
 	WeChatOAuthMobileEnabled bool
 	BackendModeEnabled       bool
-	MCPEnabled               bool // 由部署配置 MCP_PUBLIC_URL 决定，不可在后台修改
+	MCPEnabled               bool // 部署配置 MCP_PUBLIC_URL 已设置且后台 MCP 开关打开 [FORK]
 	PaymentEnabled           bool
 	PaymentBalanceDisabled   bool
 	OIDCOAuthEnabled         bool
