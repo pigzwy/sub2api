@@ -1,13 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Solana">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 23 19" role="img" aria-label="Solana">
   <defs>
-    <linearGradient id="solana" x1="5" y1="18" x2="19" y2="6" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#9945FF"/>
-      <stop offset=".55" stop-color="#14F195"/>
-      <stop offset="1" stop-color="#00FFA3"/>
+    <linearGradient id="sol-grad" x1="2" y1="17" x2="21" y2="2" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9945FF"/>
+      <stop offset="52%" stop-color="#2BB5E8"/>
+      <stop offset="100%" stop-color="#00C896"/>
     </linearGradient>
   </defs>
-  <circle cx="12" cy="12" r="11" fill="#000000"/>
-  <path fill="url(#solana)" d="M6.6 8.85h8.9l1.7-1.55H8.3L6.6 8.85z"/>
-  <path fill="url(#solana)" d="M6.6 12.85h8.9L13.8 11.3H4.9l1.7 1.55z"/>
-  <path fill="url(#solana)" d="M6.6 16.7h8.9l1.7-1.55H8.3l-1.7 1.55z"/>
+  <path fill="url(#sol-grad)" d="M4.6 1.72a.75.75 0 0 1 .53-.22h16.12a.38.38 0 0 1 .27.64l-3.12 3.14a.75.75 0 0 1-.53.22H1.75a.38.38 0 0 1-.27-.64l3.12-3.14Z"/>
+  <path fill="url(#sol-grad)" d="M1.48 8.14a.38.38 0 0 1 .27-.64h16.12c.2 0 .39.08.53.22l3.12 3.14a.38.38 0 0 1-.27.64H5.13a.75.75 0 0 1-.53-.22L1.48 8.14Z"/>
+  <path fill="url(#sol-grad)" d="M4.6 13.72a.75.75 0 0 1 .53-.22h16.12a.38.38 0 0 1 .27.64l-3.12 3.14a.75.75 0 0 1-.53.22H1.75a.38.38 0 0 1-.27-.64l3.12-3.14Z"/>
 </svg>

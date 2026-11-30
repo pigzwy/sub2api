@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Ethereum">
-  <circle cx="12" cy="12" r="11" fill="#627EEA"/>
-  <path fill="#FFFFFF" fill-opacity=".75" d="M12 4.15 6.55 12.1 12 14.85l5.45-2.75L12 4.15z"/>
-  <path fill="#FFFFFF" d="M12 15.7 6.55 12.95 12 19.85l5.45-6.9L12 15.7z"/>
-  <path fill="#FFFFFF" fill-opacity=".35" d="M12 14.85 6.55 12.1 12 4.15v10.7z"/>
+  <path fill="#8A92B2" d="M12 1.8 5.8 12.1 12 9.25V1.8Z"/>
+  <path fill="#627EEA" d="M12 1.8v7.45l6.2 2.85L12 1.8Z"/>
+  <path fill="#627EEA" d="M12 9.25 5.8 12.1 12 15.75V9.25Z"/>
+  <path fill="#3F51B5" d="M12 9.25v6.5l6.2-3.65L12 9.25Z"/>
+  <path fill="#8A92B2" d="M12 17 5.8 13.35 12 22.2V17Z"/>
+  <path fill="#4E63C9" d="M12 17v5.2l6.2-8.85L12 17Z"/>
 </svg>
