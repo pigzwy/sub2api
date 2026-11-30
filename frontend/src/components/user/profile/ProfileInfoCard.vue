@@ -2,12 +2,12 @@
   <div class="space-y-6">
     <section
       data-testid="profile-overview-hero"
-      class="card overflow-hidden border border-primary-100/80 bg-gradient-to-br from-primary-50 via-white to-amber-50/70 dark:border-primary-900/40 dark:from-primary-950/40 dark:via-dark-900 dark:to-dark-950"
+      class="card relative overflow-hidden border border-[#e7e5e0] bg-white before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#e8a825] dark:border-dark-700 dark:bg-dark-800"
     >
       <div class="px-6 py-6 md:px-8">
         <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
           <div
-            class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-primary-500 to-primary-600 text-2xl font-bold text-white shadow-lg shadow-primary-500/20"
+            class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#201f1a]/10 bg-[#201f1a] text-xl font-bold text-[#fafaf8] shadow-sm dark:border-[#e8a825]/35 dark:bg-[#162033] dark:text-white"
           >
             <img
               v-if="avatarUrl"
@@ -19,7 +19,7 @@
           </div>
 
           <div class="min-w-0 flex-1 space-y-5">
-            <div class="space-y-3">
+            <div class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">
                 <h2 class="truncate text-2xl font-semibold text-gray-900 dark:text-white">
                   {{ displayName }}
@@ -49,7 +49,7 @@
                   <span
                     v-for="hint in sourceHints"
                     :key="hint.key"
-                    class="inline-flex items-center gap-1 rounded-full bg-white/80 px-3 py-1 ring-1 ring-primary-100 dark:bg-dark-900/70 dark:ring-primary-900/40"
+                    class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-3 py-1 text-gray-600 dark:bg-dark-900/70 dark:text-dark-300"
                   >
                     <Icon name="link" size="sm" />
                     {{ hint.text }}
@@ -58,37 +58,37 @@
               </div>
             </div>
 
-            <div class="grid gap-3 sm:grid-cols-3">
+            <div class="grid gap-4 border-t border-gray-200/80 pt-5 dark:border-dark-700 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-gray-200/80 dark:sm:divide-dark-700">
               <div
                 data-testid="profile-overview-metric-balance"
-                class="rounded-2xl bg-white/85 px-4 py-3 shadow-sm ring-1 ring-white/70 dark:bg-dark-900/60 dark:ring-dark-700"
+                class="sm:pr-6"
               >
-                <p class="text-xs font-medium uppercase tracking-[0.16em] text-gray-400 dark:text-gray-500">
+                <p class="text-xs font-medium text-gray-500 dark:text-dark-400">
                   {{ t('profile.accountBalance') }}
                 </p>
-                <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-gray-900 dark:text-white">
                   {{ formatCurrency(user?.balance || 0) }}
                 </p>
               </div>
               <div
                 data-testid="profile-overview-metric-concurrency"
-                class="rounded-2xl bg-white/85 px-4 py-3 shadow-sm ring-1 ring-white/70 dark:bg-dark-900/60 dark:ring-dark-700"
+                class="sm:px-6"
               >
-                <p class="text-xs font-medium uppercase tracking-[0.16em] text-gray-400 dark:text-gray-500">
+                <p class="text-xs font-medium text-gray-500 dark:text-dark-400">
                   {{ t('profile.concurrencyLimit') }}
                 </p>
-                <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-gray-900 dark:text-white">
                   {{ user?.concurrency || 0 }}
                 </p>
               </div>
               <div
                 data-testid="profile-overview-metric-member-since"
-                class="rounded-2xl bg-white/85 px-4 py-3 shadow-sm ring-1 ring-white/70 dark:bg-dark-900/60 dark:ring-dark-700"
+                class="sm:pl-6"
               >
-                <p class="text-xs font-medium uppercase tracking-[0.16em] text-gray-400 dark:text-gray-500">
+                <p class="text-xs font-medium text-gray-500 dark:text-dark-400">
                   {{ t('profile.memberSince') }}
                 </p>
-                <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                <p class="mt-1 text-xl font-semibold tabular-nums text-gray-900 dark:text-white">
                   {{ memberSinceLabel }}
                 </p>
               </div>
@@ -102,7 +102,7 @@
       <div data-testid="profile-main-column" class="space-y-6">
         <section
           data-testid="profile-basics-panel"
-          class="card border border-gray-100 bg-white/90 p-6 dark:border-dark-700 dark:bg-dark-900/50"
+          class="card border border-gray-200/80 bg-white p-6 dark:border-dark-700 dark:bg-dark-800"
         >
           <div class="mb-5 flex items-start justify-between gap-4">
             <div>
@@ -115,15 +115,15 @@
             </div>
           </div>
 
-          <div class="grid gap-6 sm:grid-cols-1 md:grid-cols-2">
-            <div class="rounded-3xl border border-gray-100 bg-gray-50/80 p-5 dark:border-dark-700 dark:bg-dark-900/30">
+          <div class="grid gap-6 border-t border-gray-100 pt-5 dark:border-dark-700 sm:grid-cols-1 md:grid-cols-2 md:gap-8 md:divide-x md:divide-gray-100 dark:md:divide-dark-700">
+            <div>
               <ProfileAvatarCard
                 :user="user"
                 embedded
               />
             </div>
 
-            <div class="rounded-3xl border border-gray-100 bg-gray-50/80 p-5 dark:border-dark-700 dark:bg-dark-900/30">
+            <div class="md:pl-8">
               <ProfileEditForm
                 :initial-username="user?.username || ''"
                 embedded

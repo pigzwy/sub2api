@@ -119,3 +119,45 @@ input.peer:checked ~ div.peer-checked\:bg-primary-500 {
 .dark :is(div, span).border-primary-600.bg-primary-600.text-white {
   border-color: #f8fafc;
 }
+
+/* 6. 渐变主色块（from-primary-400/500 to-primary-600）漏网统一收敛：
+      交互按钮走纸墨反转实心；非按钮头像/图标块走浅色暖炭墨、深色深海蓝配暖金细边，杜绝黄底白字低对比。 */
+:is(button, a):is(.from-primary-500, .from-primary-400).to-primary-600.text-white {
+  background-image: none;
+  background-color: #201f1a;
+  color: #fafaf8;
+  box-shadow: 0 1px 2px rgba(32, 31, 26, 0.08);
+}
+
+:is(button, a):is(.from-primary-500, .from-primary-400).to-primary-600.text-white:hover:not(:disabled) {
+  background-image: none;
+  background-color: #33312a;
+  color: #fafaf8;
+}
+
+.dark :is(button, a):is(.from-primary-500, .from-primary-400).to-primary-600.text-white {
+  background-image: none;
+  background-color: #f8fafc;
+  color: #0a0f1a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.dark :is(button, a):is(.from-primary-500, .from-primary-400).to-primary-600.text-white:hover:not(:disabled) {
+  background-image: none;
+  background-color: #ffffff;
+  color: #0a0f1a;
+}
+
+:is(div, span):is(.from-primary-500, .from-primary-400).to-primary-600 {
+  background-image: none;
+  background-color: #201f1a;
+  color: #fafaf8;
+  box-shadow: 0 1px 3px rgba(32, 31, 26, 0.12);
+}
+
+.dark :is(div, span):is(.from-primary-500, .from-primary-400).to-primary-600 {
+  background-image: none;
+  background-color: #162033;
+  color: #f8fafc;
+  box-shadow: inset 0 0 0 1px rgba(232, 168, 37, 0.35);
+}

@@ -2,20 +2,24 @@
   <AppLayout>
     <div class="mx-auto max-w-2xl space-y-6">
       <!-- Current Balance Card -->
-      <div class="card overflow-hidden">
-        <div class="bg-gradient-to-br from-primary-500 to-primary-600 px-6 py-8 text-center">
-          <div
-            class="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm"
-          >
-            <Icon name="creditCard" size="xl" class="text-white" />
+      <div class="card relative overflow-hidden border border-[#e7e5e0] bg-white before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#e8a825] dark:border-dark-700 dark:bg-dark-800">
+        <div class="flex flex-col gap-4 px-6 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+          <div class="flex items-center gap-4">
+            <div
+              class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#e7e5e0] bg-[#f5f4f0] text-[#8a5f0a] dark:border-dark-600 dark:bg-dark-900 dark:text-[#e8a825]"
+            >
+              <Icon name="creditCard" size="lg" />
+            </div>
+            <div>
+              <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('redeem.currentBalance') }}</p>
+              <p class="mt-1 font-mono text-3xl font-bold tracking-tight tabular-nums text-[#201f1a] dark:text-white">
+                ${{ user?.balance?.toFixed(2) || '0.00' }}
+              </p>
+            </div>
           </div>
-          <p class="text-sm font-medium text-primary-100">{{ t('redeem.currentBalance') }}</p>
-          <p class="mt-2 text-4xl font-bold text-white">
-            ${{ user?.balance?.toFixed(2) || '0.00' }}
-          </p>
-          <p class="mt-2 text-sm text-primary-100">
-            {{ t('redeem.concurrency') }}: {{ user?.concurrency || 0 }} {{ t('redeem.requests') }}
-          </p>
+          <div class="inline-flex items-center self-start rounded-xl border border-[#e7e5e0] bg-[#fafaf8] px-3.5 py-2 text-xs font-medium text-gray-600 sm:self-center dark:border-dark-600 dark:bg-dark-900/70 dark:text-dark-300">
+            {{ t('redeem.concurrency') }}: <span class="ml-1 font-mono font-semibold text-[#201f1a] dark:text-white">{{ user?.concurrency || 0 }}</span>&nbsp;{{ t('redeem.requests') }}
+          </div>
         </div>
       </div>
 
@@ -164,21 +168,21 @@
 
       <!-- Information Card -->
       <div
-        class="card border-primary-200 bg-primary-50 dark:border-primary-800/50 dark:bg-primary-900/20"
+        class="card relative overflow-hidden border border-[#e7e5e0] bg-[#fafaf8] before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#e8a825] dark:border-dark-700 dark:bg-dark-800/80"
       >
         <div class="p-6">
           <div class="flex items-start gap-4">
             <div
-              class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary-100 dark:bg-primary-900/30"
+              class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-[#e7e5e0] bg-white text-[#8a5f0a] dark:border-dark-600 dark:bg-dark-900 dark:text-[#e8a825]"
             >
-              <Icon name="infoCircle" size="md" class="text-primary-600 dark:text-primary-400" />
+              <Icon name="infoCircle" size="md" />
             </div>
             <div class="flex-1">
-              <h3 class="text-sm font-semibold text-primary-800 dark:text-primary-300">
+              <h3 class="text-sm font-semibold text-[#201f1a] dark:text-slate-100">
                 {{ t('redeem.aboutCodes') }}
               </h3>
               <ul
-                class="mt-2 list-inside list-disc space-y-1 text-sm text-primary-700 dark:text-primary-400"
+                class="mt-2 list-inside list-disc space-y-1 text-sm text-gray-600 dark:text-dark-300"
               >
                 <li>{{ t('redeem.codeRule1') }}</li>
                 <li>{{ t('redeem.codeRule2') }}</li>
@@ -186,7 +190,7 @@
                   {{ t('redeem.codeRule3') }}
                   <span
                     v-if="contactInfo"
-                    class="ml-1.5 inline-flex items-center rounded-md bg-primary-200/50 px-2 py-0.5 text-xs font-medium text-primary-800 dark:bg-primary-800/40 dark:text-primary-200"
+                    class="ml-1.5 inline-flex items-center rounded-md border border-[#e7e5e0] bg-white px-2 py-0.5 text-xs font-medium text-[#201f1a] dark:border-dark-600 dark:bg-dark-900 dark:text-slate-200"
                   >
                     {{ contactInfo }}
                   </span>
@@ -542,7 +546,7 @@ onMounted(async () => {
 <style scoped>
 .fade-enter-active,
 .fade-leave-active {
-  transition: all 0.3s ease;
+  transition: opacity 0.2s ease-out, transform 0.2s ease-out;
 }
 
 .fade-enter-from,

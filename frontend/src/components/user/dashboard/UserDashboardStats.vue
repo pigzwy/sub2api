@@ -1,134 +1,126 @@
 <template>
   <!-- Row 1: Core Stats -->
-  <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
     <!-- Balance -->
-    <div v-if="!isSimple" class="card p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-emerald-100 p-2 dark:bg-emerald-900/30">
-          <svg class="h-5 w-5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z" />
+    <div v-if="!isSimple" class="card relative overflow-hidden p-3.5 sm:p-4 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#e8a825]">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('dashboard.balance') }}</p>
+        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#e8a825]/30 bg-[#e8a825]/10 text-[#8a5f0a] dark:border-[#e8a825]/25 dark:bg-[#e8a825]/12 dark:text-[#e8a825]">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z" />
           </svg>
         </div>
-        <div>
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.balance') }}</p>
-          <p class="text-xl font-bold text-emerald-600 dark:text-emerald-400">${{ formatBalance(balance) }}</p>
-          <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('common.available') }}</p>
-        </div>
       </div>
+      <p class="mt-2 font-mono text-lg font-bold tracking-tight tabular-nums text-[#8a5f0a] sm:text-xl dark:text-[#e8a825]">${{ formatBalance(balance) }}</p>
+      <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">{{ t('common.available') }}</p>
     </div>
 
     <!-- API Keys -->
-    <div class="card p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-blue-100 p-2 dark:bg-blue-900/30">
-          <Icon name="key" size="md" class="text-blue-600 dark:text-blue-400" :stroke-width="2" />
-        </div>
-        <div>
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.apiKeys') }}</p>
-          <p class="text-xl font-bold text-gray-900 dark:text-white">{{ stats?.total_api_keys || 0 }}</p>
-          <p class="text-xs text-green-600 dark:text-green-400">{{ stats?.active_api_keys || 0 }} {{ t('common.active') }}</p>
+    <div class="card p-3.5 sm:p-4">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('dashboard.apiKeys') }}</p>
+        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-[#f5f4f0] text-gray-600 dark:border-dark-700 dark:bg-dark-900/70 dark:text-dark-300">
+          <Icon name="key" size="sm" :stroke-width="1.8" />
         </div>
       </div>
+      <p class="mt-2 font-mono text-lg font-bold tracking-tight tabular-nums text-gray-900 sm:text-xl dark:text-white">{{ stats?.total_api_keys || 0 }}</p>
+      <p class="mt-0.5 text-xs text-emerald-600 dark:text-emerald-400">{{ stats?.active_api_keys || 0 }} {{ t('common.active') }}</p>
     </div>
 
     <!-- Today Requests -->
-    <div class="card p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-green-100 p-2 dark:bg-green-900/30">
-          <Icon name="chart" size="md" class="text-green-600 dark:text-green-400" :stroke-width="2" />
-        </div>
-        <div>
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.todayRequests') }}</p>
-          <p class="text-xl font-bold text-gray-900 dark:text-white">{{ stats?.today_requests || 0 }}</p>
-          <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('common.total') }}: {{ formatNumber(stats?.total_requests || 0) }}</p>
+    <div class="card p-3.5 sm:p-4">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('dashboard.todayRequests') }}</p>
+        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-[#f5f4f0] text-gray-600 dark:border-dark-700 dark:bg-dark-900/70 dark:text-dark-300">
+          <Icon name="chart" size="sm" :stroke-width="1.8" />
         </div>
       </div>
+      <p class="mt-2 font-mono text-lg font-bold tracking-tight tabular-nums text-gray-900 sm:text-xl dark:text-white">{{ stats?.today_requests || 0 }}</p>
+      <p class="mt-0.5 font-mono text-xs tabular-nums text-gray-500 dark:text-dark-400">{{ t('common.total') }}: {{ formatNumber(stats?.total_requests || 0) }}</p>
     </div>
 
     <!-- Today Cost -->
-    <div class="card p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-purple-100 p-2 dark:bg-purple-900/30">
-          <Icon name="dollar" size="md" class="text-purple-600 dark:text-purple-400" :stroke-width="2" />
-        </div>
-        <div>
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.todayCost') }}</p>
-          <p class="text-xl font-bold text-gray-900 dark:text-white">
-            <span class="text-purple-600 dark:text-purple-400" :title="t('dashboard.actual')">${{ formatCost(stats?.today_actual_cost || 0) }}</span>
-            <span class="text-sm font-normal text-gray-400 dark:text-gray-500" :title="t('dashboard.standard')"> / ${{ formatCost(stats?.today_cost || 0) }}</span>
-          </p>
-          <p class="text-xs">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('common.total') }}: </span>
-            <span class="text-purple-600 dark:text-purple-400" :title="t('dashboard.actual')">${{ formatCost(stats?.total_actual_cost || 0) }}</span>
-            <span class="text-gray-400 dark:text-gray-500" :title="t('dashboard.standard')"> / ${{ formatCost(stats?.total_cost || 0) }}</span>
-          </p>
+    <div class="card p-3.5 sm:p-4">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('dashboard.todayCost') }}</p>
+        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-[#f5f4f0] text-gray-600 dark:border-dark-700 dark:bg-dark-900/70 dark:text-dark-300">
+          <Icon name="dollar" size="sm" :stroke-width="1.8" />
         </div>
       </div>
+      <p class="mt-2 flex flex-wrap items-baseline gap-x-1 font-mono text-lg font-bold tracking-tight tabular-nums text-gray-900 sm:text-xl dark:text-white">
+        <span :title="t('dashboard.actual')">${{ formatCost(stats?.today_actual_cost || 0) }}</span>
+        <span class="text-xs font-normal text-gray-400 dark:text-dark-400" :title="t('dashboard.standard')">/ ${{ formatCost(stats?.today_cost || 0) }}</span>
+      </p>
+      <p class="mt-0.5 flex flex-wrap items-baseline gap-x-1 font-mono text-xs tabular-nums">
+        <span class="font-sans text-gray-500 dark:text-dark-400">{{ t('common.total') }}:</span>
+        <span class="text-gray-700 dark:text-slate-200" :title="t('dashboard.actual')">${{ formatCost(stats?.total_actual_cost || 0) }}</span>
+        <span class="text-gray-400 dark:text-dark-400" :title="t('dashboard.standard')">/ ${{ formatCost(stats?.total_cost || 0) }}</span>
+      </p>
     </div>
   </div>
 
   <!-- Row 2: Token Stats -->
-  <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
     <!-- Today Tokens -->
-    <div class="card p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-amber-100 p-2 dark:bg-amber-900/30">
-          <Icon name="cube" size="md" class="text-amber-600 dark:text-amber-400" :stroke-width="2" />
-        </div>
-        <div>
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.todayTokens') }}</p>
-          <p class="text-xl font-bold text-gray-900 dark:text-white">{{ formatTokens(stats?.today_tokens || 0) }}</p>
-          <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('dashboard.input') }}: {{ formatTokens(stats?.today_input_tokens || 0) }} / {{ t('dashboard.output') }}: {{ formatTokens(stats?.today_output_tokens || 0) }} / {{ t('dashboard.cache') }}: {{ formatTokens((stats?.today_cache_creation_tokens || 0) + (stats?.today_cache_read_tokens || 0)) }}</p>
+    <div class="card p-3.5 sm:p-4">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('dashboard.todayTokens') }}</p>
+        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-[#f5f4f0] text-gray-600 dark:border-dark-700 dark:bg-dark-900/70 dark:text-dark-300">
+          <Icon name="cube" size="sm" :stroke-width="1.8" />
         </div>
       </div>
+      <p class="mt-2 font-mono text-lg font-bold tracking-tight tabular-nums text-gray-900 sm:text-xl dark:text-white">{{ formatTokens(stats?.today_tokens || 0) }}</p>
+      <p class="mt-0.5 flex flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-gray-500 dark:text-dark-400">
+        <span class="whitespace-nowrap">{{ t('dashboard.input') }}: <span class="font-mono tabular-nums">{{ formatTokens(stats?.today_input_tokens || 0) }}</span></span>
+        <span class="whitespace-nowrap">{{ t('dashboard.output') }}: <span class="font-mono tabular-nums">{{ formatTokens(stats?.today_output_tokens || 0) }}</span></span>
+        <span class="whitespace-nowrap">{{ t('dashboard.cache') }}: <span class="font-mono tabular-nums">{{ formatTokens((stats?.today_cache_creation_tokens || 0) + (stats?.today_cache_read_tokens || 0)) }}</span></span>
+      </p>
     </div>
 
     <!-- Total Tokens -->
-    <div class="card p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-indigo-100 p-2 dark:bg-indigo-900/30">
-          <Icon name="database" size="md" class="text-indigo-600 dark:text-indigo-400" :stroke-width="2" />
-        </div>
-        <div>
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.totalTokens') }}</p>
-          <p class="text-xl font-bold text-gray-900 dark:text-white">{{ formatTokens(stats?.total_tokens || 0) }}</p>
-          <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('dashboard.input') }}: {{ formatTokens(stats?.total_input_tokens || 0) }} / {{ t('dashboard.output') }}: {{ formatTokens(stats?.total_output_tokens || 0) }} / {{ t('dashboard.cache') }}: {{ formatTokens((stats?.total_cache_creation_tokens || 0) + (stats?.total_cache_read_tokens || 0)) }}</p>
+    <div class="card p-3.5 sm:p-4">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('dashboard.totalTokens') }}</p>
+        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-[#f5f4f0] text-gray-600 dark:border-dark-700 dark:bg-dark-900/70 dark:text-dark-300">
+          <Icon name="database" size="sm" :stroke-width="1.8" />
         </div>
       </div>
+      <p class="mt-2 font-mono text-lg font-bold tracking-tight tabular-nums text-gray-900 sm:text-xl dark:text-white">{{ formatTokens(stats?.total_tokens || 0) }}</p>
+      <p class="mt-0.5 flex flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-gray-500 dark:text-dark-400">
+        <span class="whitespace-nowrap">{{ t('dashboard.input') }}: <span class="font-mono tabular-nums">{{ formatTokens(stats?.total_input_tokens || 0) }}</span></span>
+        <span class="whitespace-nowrap">{{ t('dashboard.output') }}: <span class="font-mono tabular-nums">{{ formatTokens(stats?.total_output_tokens || 0) }}</span></span>
+        <span class="whitespace-nowrap">{{ t('dashboard.cache') }}: <span class="font-mono tabular-nums">{{ formatTokens((stats?.total_cache_creation_tokens || 0) + (stats?.total_cache_read_tokens || 0)) }}</span></span>
+      </p>
     </div>
 
     <!-- Performance (RPM/TPM) -->
-    <div class="card p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-violet-100 p-2 dark:bg-violet-900/30">
-          <Icon name="bolt" size="md" class="text-violet-600 dark:text-violet-400" :stroke-width="2" />
+    <div class="card p-3.5 sm:p-4">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('dashboard.performance') }}</p>
+        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-[#f5f4f0] text-gray-600 dark:border-dark-700 dark:bg-dark-900/70 dark:text-dark-300">
+          <Icon name="bolt" size="sm" :stroke-width="1.8" />
         </div>
-        <div class="flex-1">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.performance') }}</p>
-          <div class="flex items-baseline gap-2">
-            <p class="text-xl font-bold text-gray-900 dark:text-white">{{ formatTokens(stats?.rpm || 0) }}</p>
-            <span class="text-xs text-gray-500 dark:text-gray-400">RPM</span>
-          </div>
-          <div class="flex items-baseline gap-2">
-            <p class="text-sm font-semibold text-violet-600 dark:text-violet-400">{{ formatTokens(stats?.tpm || 0) }}</p>
-            <span class="text-xs text-gray-500 dark:text-gray-400">TPM</span>
-          </div>
-        </div>
+      </div>
+      <div class="mt-2 flex items-baseline gap-1.5">
+        <p class="font-mono text-lg font-bold tracking-tight tabular-nums text-gray-900 sm:text-xl dark:text-white">{{ formatTokens(stats?.rpm || 0) }}</p>
+        <span class="text-xs text-gray-500 dark:text-dark-400">RPM</span>
+      </div>
+      <div class="mt-0.5 flex items-baseline gap-1.5">
+        <p class="font-mono text-xs font-semibold tabular-nums text-gray-700 dark:text-slate-300">{{ formatTokens(stats?.tpm || 0) }}</p>
+        <span class="text-xs text-gray-500 dark:text-dark-400">TPM</span>
       </div>
     </div>
 
     <!-- Avg Response Time -->
-    <div class="card p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-rose-100 p-2 dark:bg-rose-900/30">
-          <Icon name="clock" size="md" class="text-rose-600 dark:text-rose-400" :stroke-width="2" />
-        </div>
-        <div>
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.avgResponse') }}</p>
-          <p class="text-xl font-bold text-gray-900 dark:text-white">{{ formatDuration(stats?.average_duration_ms || 0) }}</p>
-          <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('dashboard.averageTime') }}</p>
+    <div class="card p-3.5 sm:p-4">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('dashboard.avgResponse') }}</p>
+        <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-gray-200/80 bg-[#f5f4f0] text-gray-600 dark:border-dark-700 dark:bg-dark-900/70 dark:text-dark-300">
+          <Icon name="clock" size="sm" :stroke-width="1.8" />
         </div>
       </div>
+      <p class="mt-2 font-mono text-lg font-bold tracking-tight tabular-nums text-gray-900 sm:text-xl dark:text-white">{{ formatDuration(stats?.average_duration_ms || 0) }}</p>
+      <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">{{ t('dashboard.averageTime') }}</p>
     </div>
   </div>
 
@@ -157,7 +149,7 @@
           <span class="text-sm font-semibold text-gray-900 dark:text-white">
             {{ item.isOther ? t('dashboard.platformOther') : platformLabel(item.platform) }}
           </span>
-          <span class="font-mono text-sm text-purple-600 dark:text-purple-400" :title="t('dashboard.actual')">
+          <span class="font-mono text-sm font-semibold tabular-nums text-[#8a5f0a] dark:text-[#e8a825]" :title="t('dashboard.actual')">
             ${{ formatCost(item.total_actual_cost) }}
           </span>
         </div>
@@ -182,7 +174,7 @@
 
         <!-- Quota 区：仅当 quota 配置存在、非 __other__ 且至少有一个窗口配了 limit 时显示 -->
         <div v-if="hasAnyLimit(item.quota) && !item.isOther" class="mt-3 space-y-1.5 border-t border-gray-200 pt-2 dark:border-dark-700">
-          <p class="text-[10px] uppercase tracking-wide text-gray-400">
+          <p class="text-xs font-medium text-gray-500 dark:text-dark-400">
             {{ t('dashboard.platformQuota.title') }}
           </p>
           <template v-for="w in (['daily', 'weekly', 'monthly'] as const)" :key="w">

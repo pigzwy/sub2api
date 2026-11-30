@@ -1,28 +1,9 @@
 <template>
-  <div class="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
-    <!-- Background -->
+  <div class="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#fafaf8] p-4 dark:bg-dark-950">
+    <!-- Subtle Top Ambient Warmth (Paper-Ink-Gold, zero glowing orbs or grid clutter) -->
     <div
-      class="absolute inset-0 bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
+      class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_75%_42%_at_50%_0%,rgba(232,168,37,0.065),transparent)] dark:bg-[radial-gradient(ellipse_75%_42%_at_50%_0%,rgba(232,168,37,0.075),transparent)]"
     ></div>
-
-    <!-- Decorative Elements -->
-    <div class="pointer-events-none absolute inset-0 overflow-hidden">
-      <!-- Gradient Orbs -->
-      <div
-        class="absolute -right-40 -top-40 h-80 w-80 rounded-full bg-primary-400/20 blur-3xl"
-      ></div>
-      <div
-        class="absolute -bottom-40 -left-40 h-80 w-80 rounded-full bg-primary-500/15 blur-3xl"
-      ></div>
-      <div
-        class="absolute left-1/2 top-1/2 h-96 w-96 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-300/10 blur-3xl"
-      ></div>
-
-      <!-- Grid Pattern -->
-      <div
-        class="absolute inset-0 bg-[linear-gradient(rgba(32,31,26,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(32,31,26,0.035)_1px,transparent_1px)] bg-[size:64px_64px] dark:bg-[linear-gradient(rgba(232,168,37,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(232,168,37,0.04)_1px,transparent_1px)]"
-      ></div>
-    </div>
 
     <!-- Content Container -->
     <div class="relative z-10 w-full max-w-md">
@@ -55,8 +36,8 @@
       </div>
 
       <!-- Copyright -->
-      <div class="mt-8 text-center text-xs text-gray-400 dark:text-dark-500">
-        &copy; {{ currentYear }} {{ siteName }}. All rights reserved.
+      <div class="mt-8 text-center text-[13px] text-gray-500 dark:text-dark-400">
+        &copy; {{ currentYear }} {{ siteName }}
       </div>
     </div>
   </div>

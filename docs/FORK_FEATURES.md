@@ -1321,8 +1321,8 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
 
 8. **全局「纸·墨·金」主题令牌与覆写层**（2026-11-28 引入）：
    - `frontend/tailwind.config.js`：重定义了 `primary`（浅/深面中性暖石与深海灰蓝）、`gray.50-300`（仅浅阶暖化，`400-950` 保持 Tailwind 原冷灰）、`dark`（`#0a0f1a` / `#070b14` / `#101724` / `#1f2b40`）以及 `mesh-gradient: 'none'`、`shadow-glow` 去黄。上游若新增颜色或动画，合并时应保留上述色板与去黄设置。
-   - `frontend/src/styles/theme-overrides.css`（由 `frontend/src/main.ts` 在 `style.css` 之后单独引入）：包含全站方案 B+ 交互覆写区（裸写 `bg-primary-500/600 text-white` 的主按钮、带/不带 `role="switch"` 的全部圆角胶囊开关、`peer-checked:` 复选框开关、暗色纯白主按钮内 `.text-white` / `.border-white` 加载转圈，以及步骤圆点/勾选圆点反色）。**必须保持独立文件并在 `style.css` 之后引入**，确保输出严格位于 Tailwind 变体类之后且不被 `style.css` 内的 `@apply` 克隆膨胀；合并上游改动 `main.ts` 时保留该 `import` 即可。
-   - `frontend/src/components/common/DataTable.vue`：固定列（`.sticky-col` / `.sticky-header-cell`）背景与移动端卡片统一为 `#ffffff` / `#fafaf8`（浅色）与 `#101724` / `#162033`（深色），避免与表体产生两段色差；另有少量视图暗色硬编码（`styles/onboarding.css`、`SettingsView.vue`、`RelayPulseMatrix.vue`、`AliyunCaptchaWidget.vue`）按同色板对齐。
+   - `frontend/src/styles/theme-overrides.css`（由 `frontend/src/main.ts` 在 `style.css` 之后单独引入）：包含全站方案 B+ 交互覆写区（裸写 `bg-primary-500/600 text-white` 的主按钮、`from-primary-400/500 to-primary-600` 渐变按钮与头像/图标块、带/不带 `role="switch"` 的全部圆角胶囊开关、`peer-checked:` 复选框开关、暗色纯白主按钮内 `.text-white` / `.border-white` 加载转圈，以及步骤圆点/勾选圆点反色）。**必须保持独立文件并在 `style.css` 之后引入**，确保输出严格位于 Tailwind 变体类之后且不被 `style.css` 内的 `@apply` 克隆膨胀；合并上游改动 `main.ts` 时保留该 `import` 即可。
+   - `frontend/src/components/common/DataTable.vue`：固定列（`.sticky-col` / `.sticky-header-cell`）背景与移动端卡片统一为 `#ffffff` / `#fafaf8`（浅色）与 `#101724` / `#162033`（深色），并去掉表头拉宽中文字符的 `uppercase tracking-wider`；另有少量用户前台视图（`AuthLayout.vue`、`AppHeader.vue`、`UserDashboardStats.vue`、`UserDashboardCharts.vue`、`RedeemView.vue`、`ProfileInfoCard.vue`、`ProfileAvatarCard.vue`、`RechargeCheckoutDialog.vue`）按同色板与移动端防挤压排版精修（刻意不触碰 `/admin/*` 高频合并区）。
 
 9. **MCP OAuth 授权链路**（2026-11-30 引入，第 23 节）：`service/mcp_oauth_service.go`、
    `handler/mcp_oauth_handler.go`、`frontend/src/views/auth/MCPOAuthAuthorizeView.vue`、
