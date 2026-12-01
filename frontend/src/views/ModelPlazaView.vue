@@ -52,9 +52,8 @@
         </div>
       </div>
 
-      <template v-else>
         <div
-          v-if="showSkeleton"
+          v-else-if="showSkeleton"
           class="min-h-[520px] w-full animate-pulse rounded-2xl border border-gray-200 bg-white/80 dark:border-dark-700 dark:bg-dark-800/70"
         />
         <iframe
@@ -69,7 +68,6 @@
           @load="handleFrameLoad"
           @error="handleFrameError"
         />
-      </template>
     </div>
   </AppLayout>
 
@@ -127,9 +125,8 @@
           </div>
         </div>
 
-        <template v-else>
           <div
-            v-if="showSkeleton"
+            v-else-if="showSkeleton"
             class="min-h-[520px] w-full animate-pulse rounded-2xl border border-gray-200 bg-white/80 dark:border-dark-700 dark:bg-dark-800/70"
           />
           <iframe
@@ -144,7 +141,6 @@
             @load="handleFrameLoad"
             @error="handleFrameError"
           />
-        </template>
       </div>
     </main>
   </div>
@@ -192,6 +188,7 @@ const directPricingUrl = computed(() => {
   }
 })
 
+// 超时只把骨架屏换成提示面板，iframe 始终保留在页面里：慢网络下它加载完成后会自动显示出来。
 const loadFailed = computed(() => handshakeTimedOut.value && !frameLoaded.value)
 const showFallbackBar = computed(() => handshakeTimedOut.value && frameLoaded.value && !heightSynced.value)
 const showSkeleton = computed(() => !frameLoaded.value && !loadFailed.value)
@@ -275,6 +272,8 @@ function handleFrameError() {
 
 function handleMessage(event: MessageEvent) {
   if (event.origin !== embedOrigin) return
+  // 同源的其他窗口（如另开的官网页面）也会发消息，只认本页 iframe 发来的
+  if (!frameRef.value || event.source !== frameRef.value.contentWindow) return
   const data = event.data as { type?: string; height?: number } | null
   if (!data || data.type !== 'pigcode-pricing-height') return
   const nextHeight = Number(data.height)

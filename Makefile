@@ -35,6 +35,7 @@ FRONTEND_CRITICAL_VITEST := \
 	src/views/user/__tests__/KeysView.spec.ts \
 	src/api/__tests__/channelMonitorV2.spec.ts \
 	src/components/modelPlaza/__tests__/ModelPlazaContent.spec.ts \
+	src/views/__tests__/ModelPlazaView.spec.ts \
 	src/components/modelPlaza/__tests__/PlazaPriceSheet.spec.ts \
 	src/components/modelPlaza/__tests__/plazaCatalog.spec.ts \
 	src/views/auth/__tests__/LinuxDoCallbackView.spec.ts \

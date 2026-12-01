@@ -18,6 +18,18 @@
 上游正式实现 > 上游后续安全修复 > 本地旧二开 > 历史兼容代码
 ```
 
+## 2026-12-01：模型广场内嵌页加固
+
+分支 `fix/plaza-embed-robustness`，只改 `ModelPlazaView.vue`。来自对 2026-11-27 内嵌改动（`78e738417`）的审查：
+
+- 高度消息此前只校验来源域名，同源的其他窗口（例如另开的官网页面）也能改 iframe 高度与握手状态；现在还要求
+  `event.source` 是本页 iframe。
+- 此前 8 秒内 iframe 未触发 `load` 就整块换成超时面板并卸载 iframe，慢网络下本可加载完成的页面被中断；现在超时面板只替换
+  骨架屏，iframe 保留，加载完成后自动显示。
+- 新增 `views/__tests__/ModelPlazaView.spec.ts`（4 个用例：超时后保留 iframe 并在加载后显示，登录与未登录两种布局；只接受本页
+  iframe 且来自官网域名的高度消息；收到高度后清除超时提示），并加入 `FRONTEND_CRITICAL_VITEST`。用改动前的页面运行，前 3 个
+  用例失败。
+
 ## 2026-12-01：MCP 授权接受 scope 列表
 
 分支 `fix/mcp-scope-list`。上线 MCP 后用 Claude Code 实测：`/mcp` 手动认证时授权页报「授权请求无效或不完整」。
