@@ -18,6 +18,18 @@
 上游正式实现 > 上游后续安全修复 > 本地旧二开 > 历史兼容代码
 ```
 
+## 2026-12-01：MCP 授权接受 scope 列表
+
+分支 `fix/mcp-scope-list`。上线 MCP 后用 Claude Code 实测：`/mcp` 手动认证时授权页报「授权请求无效或不完整」。
+原因是 MCP 官方 SDK（1.30）在没有 `WWW-Authenticate` 质询时，按资源元数据 `scopes_supported` 申请全部 scope，
+即 `scope=mcp mcp:write`；#21 只接受单个 scope，后端与授权页都把它当作非法请求。#21 之前只声明 `mcp`，没有这个问题。
+
+- 后端 `normalizeMCPOAuthScope` 与授权页 `requestedOAuthScope` 改为接受由 `mcp`、`mcp:write` 组成的空格分隔列表，顺序不限，
+  含 `mcp:write` 即视为申请写权限；未知或重复的 scope 仍返回 `invalid_scope`。刷新令牌的防升权判断沿用同一归一化结果。
+- 测试：原先断言 `mcp mcp:write` 必须被拒绝的 4 处（服务、handler、路由、授权页）改为断言重复的 `mcp:write mcp:write`
+  被拒绝；新增 scope 列表的归一化单测、预览接口两种顺序的用例，以及授权页对本机与外部客户端的默认值用例。
+- SDK 刷新令牌时不带 `scope`，无需额外处理。
+
 ## 2026-11-30：MCP 后台开关
 
 功能提交 `9c824f4ea`，契约测试补充 `24277875b`，经 PR #24 以 `29a482873` 合入（分支 `feat/mcp-admin-toggle`）。

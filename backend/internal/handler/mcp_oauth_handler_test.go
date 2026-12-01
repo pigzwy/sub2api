@@ -384,7 +384,9 @@ func TestMCPOAuthHandlerPreviewScopeContract(t *testing.T) {
 		{name: "explicit mcp scope", scope: service.MCPOAuthScope, wantScope: service.MCPOAuthScope, wantCode: http.StatusOK},
 		{name: "explicit mcp:write scope", scope: service.MCPOAuthWriteScope, wantScope: service.MCPOAuthWriteScope, wantCode: http.StatusOK},
 		{name: "unknown combined scope", scope: "mcp admin", wantCode: http.StatusBadRequest},
-		{name: "multiple supported scopes", scope: "mcp mcp:write", wantCode: http.StatusBadRequest},
+		{name: "scope list requesting write", scope: "mcp mcp:write", wantScope: service.MCPOAuthWriteScope, wantCode: http.StatusOK},
+		{name: "scope list in any order", scope: "mcp:write mcp", wantScope: service.MCPOAuthWriteScope, wantCode: http.StatusOK},
+		{name: "repeated scope", scope: "mcp:write mcp:write", wantCode: http.StatusBadRequest},
 		{name: "unsupported write scope", scope: "write", wantCode: http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

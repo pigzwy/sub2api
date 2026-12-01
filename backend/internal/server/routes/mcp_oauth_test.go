@@ -676,7 +676,7 @@ func TestMCPOAuthHTTPWriteScopeConsentDowngradeAndInvalidScopes(t *testing.T) {
 	})
 
 	t.Run("invalid scopes rejected across preview decide and token endpoints", func(t *testing.T) {
-		for _, badScope := range []string{"mcp admin", "mcp mcp:write", "write"} {
+		for _, badScope := range []string{"mcp admin", "mcp:write mcp:write", "write"} {
 			authorization := mcpOAuthRouteAuthorization(client.ClientID, f.resource)
 			authorization.Scope = badScope
 			query := url.Values{

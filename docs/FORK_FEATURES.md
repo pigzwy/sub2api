@@ -1264,7 +1264,10 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
   的 `scopes_supported` 改为 `["mcp", "mcp:write"]`（`handler/mcp_oauth_handler.go`）。
   `WWW-Authenticate` 仍为 `scope="mcp"`，不变。
 - **授权校验**（`service/mcp_oauth_service.go`，常量 `MCPOAuthWriteScope`）：`scope` 接受空、`mcp`、
-  `mcp:write`，其它值返回 `invalid_scope`。`GET /api/v1/user/mcp/authorize` 预览返回规范化后的
+  `mcp:write`，以及由这两者组成、以空格分隔、顺序不限的列表（如 `mcp mcp:write`，含 `mcp:write` 即视为申请写权限；
+  2026-12-01 起）。未知值或重复的 scope 返回 `invalid_scope`。MCP 官方 SDK 在没有 `WWW-Authenticate` 质询时（例如在
+  Claude Code 里用 `/mcp` 手动认证）会申请资源元数据 `scopes_supported` 里的全部 scope，只接受单个值会让授权页直接报
+  「授权请求无效」。授权页的 `requestedOAuthScope` 与后端 `normalizeMCPOAuthScope` 规则一致。`GET /api/v1/user/mcp/authorize` 预览返回规范化后的
   请求 scope。
 - **最终权限仍由用户决定**：`Decide` 只看用户提交的 `read_only`。`POST /api/v1/mcp/oauth/token` 返回
   实际授予的 scope（`read_only=false` 为 `mcp:write`，否则为 `mcp`）；对只读授权用 `scope=mcp:write`
