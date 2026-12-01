@@ -3,9 +3,11 @@ package typesafe
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,4 +81,56 @@ func TestEvaluateHTTPAndTimeoutDoNotExposePayload(t *testing.T) {
 	_, _, err := Evaluate(ctx, server.Client(), server.URL, "test-secret", Request{})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.False(t, strings.Contains(err.Error(), "test-secret"))
+}
+
+func TestEvaluatePreparedWireCompatibilityAndKeepAliveReuse(t *testing.T) {
+	questions := map[string]Question{
+		"sexual":  {Type: "noul", Instructions: "Evaluate sexual content"},
+		"illicit": {Type: "noul", Instructions: "Evaluate illegal assistance"},
+	}
+	prepared, err := PrepareQuestions(questions)
+	require.NoError(t, err)
+
+	var newConns atomic.Int64
+	var reqNum atomic.Int64
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := reqNum.Add(1)
+		if n == 2 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(strings.Repeat("rate limited ", 100)))
+			return
+		}
+		var decoded Request
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&decoded))
+		require.Equal(t, "jev-latest", decoded.Model)
+		require.Equal(t, "line1\n\"quoted\" <tag> 中文", decoded.State)
+		require.Equal(t, questions, decoded.Questions)
+		w.Header().Set("Content-Type", "application/json")
+		// Trailing newline simulates real JSON encoders that previously broke Keep-Alive with json.NewDecoder.
+		_, _ = w.Write([]byte("{\"model\":\"jev-1.13.0\",\"answers\":{\"sexual\":{\"type\":\"noul\",\"noul\":0.2},\"illicit\":{\"type\":\"noul\",\"noul\":0.8}}}\n"))
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			newConns.Add(1)
+		}
+	}
+	server.Start()
+	defer server.Close()
+
+	client := server.Client()
+	for i := 1; i <= 4; i++ {
+		res, status, evalErr := EvaluatePrepared(context.Background(), client, server.URL, "secret", "jev-latest", "line1\n\"quoted\" <tag> 中文", prepared)
+		if i == 2 {
+			require.Equal(t, http.StatusTooManyRequests, status)
+			require.Error(t, evalErr)
+			require.Nil(t, res)
+			continue
+		}
+		require.NoError(t, evalErr)
+		require.Equal(t, http.StatusOK, status)
+		require.Equal(t, "jev-1.13.0", res.Model)
+		require.Equal(t, 0.2, res.Scores["sexual"])
+		require.Equal(t, 0.8, res.Scores["illicit"])
+	}
+	require.Equal(t, int64(1), newConns.Load(), "Keep-Alive connection should be reused across 2xx (with trailing newline) and non-2xx responses")
 }
