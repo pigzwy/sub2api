@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 |---|---|
-| 最近补录日期 | 2026-11-30（合并上游 v0.2.26；新增第 23 节；其余章节未作全量重审） |
+| 最近补录日期 | 2026-12-01（合并上游 v0.2.26；新增并补全第 23 节；按提交逐条核对 2026-11-18 以来的二开记录） |
 | 上游基线 | `f53641e53`（版本文件 `0.2.26`，已合并入本分支） |
 | 与上述上游基线的共同祖先 | `f53641e53` |
 | 差异规模 | 以以下重新核对命令为准 |
@@ -18,8 +18,8 @@
 2026-11-18 从 `2e9437877` 合并至 `2af3f1e15`，`VERSION` 为 `0.2.23`）。
 这里记录已合并基线，不表示当前远端上游没有更新。
 
-本文件以 `request-audit` 为记录对象；最近一次合并为 `4dddf968f`，
-包含上述上游基线与 MCP 授权写权限（第 23 节）。仓库没有可访问的 GitHub Wiki remote，
+本文件以 `request-audit` 为记录对象；最近一次合并为 `29a482873`，
+包含上述上游基线，以及 MCP 授权写权限、授权页写权限默认值收紧和 MCP 后台开关（第 23 节）。仓库没有可访问的 GitHub Wiki remote，
 因此本文件和 [MERGE_RECORDS.md](./MERGE_RECORDS.md) 是当前可发布的二开记录。
 
 重新核对清单：
@@ -929,6 +929,8 @@ frontend/src/components/payment/RechargePackageSettingsEditor.vue
 2026-10-21 起，目录展示改为 `$1 = ¥1`：官方价不再乘 7，分组价 = 官方价 × 分组倍率。
 规则条只写 `$1 = ¥1` 和这条公式，不再附「1 美元 = 1 元」括号，也不再写 `÷ 7`。
 0.8 倍显示为 8 折，1 倍显示为 10 折。节省比例按这一对人民币价计算，只用于输入价。
+低于 1 分的价格显示时只保留一位有效数字，但划线价与节省比例一律用未取整的价格比较（2026-11-26 起），
+节省不足 1% 时不显示节省徽章。
 该页主表是基础档展示价，不作为扣费依据；长上下文阶梯和分时时段不在主表铺开，
 自 2026-11-25 起可逐模型展开查看（见下）。页面固定提示实际扣费以后台计费规则为准。后端实际计费及 Studio 售价接口不受影响。
 图片模型按分组或渠道的 1K/2K/4K 档展示，单位「/ 张」，不再拆进输入/输出列。
@@ -1288,6 +1290,11 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
 - `MCPOAuthHandler.ResourceURL` 在开关关闭时报错，于是 MCP 传输接口、OAuth 发现、注册、换令牌、撤销以及用户侧
   授权页接口全部返回 503；已签发的令牌也无法使用，重新打开后恢复。切换立即生效，无需重启。
 - 后台设置接口另返回只读的 `mcp_configured`（部署是否设置了 `MCP_PUBLIC_URL`），未配置时设置卡片提示开关不会生效。
+- 部署：生产 compose 默认不传 `MCP_PUBLIC_URL`，需在 `environment` 中加 `MCP_PUBLIC_URL=${MCP_PUBLIC_URL:-}` 并在 `.env`
+  填站点根路径下的 `https://<域名>/api/v1/mcp`。前置 CDN/WAF 若对 `/api/` 做认证拦截，需放行 `/api/v1/mcp` 与
+  `/api/v1/mcp/oauth/{register,token,revoke}` 四个精确路径；`/.well-known/oauth-*` 发现端点也必须可达。
+- 开关关闭时 OAuth 撤销接口仍返回 200（上游实现，RFC 7009 对未知令牌同样返回 200），MCP 传输接口返回的提示沿用上游的
+  `MCP_OAUTH_NOT_CONFIGURED`，不区分「未配置地址」与「后台关闭」。
 - 改动沿用「分组状态」开关的设置链路（`domain_constants`、`setting_parse`、`setting_update`、`setting_public`、
   `settings_view`、DTO、管理端读写与审计），测试见 `handler/mcp_oauth_handler_test.go` 的
   `TestMCPOAuthHandlerAdminSwitchClosesMCP`、`setting_service_public_test.go` 与 `SettingsView.spec.ts`。
@@ -1316,7 +1323,7 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
 - **文档**：二开文档只有 `docs/MERGE_RECORDS.md` 与 `docs/FORK_FEATURES.md`（本文件）两份。**所有上游文档保持与上游逐字一致，零本地改动**——原先加在 `DEV_GUIDE.md` 与 `docs/ASYNC_IMAGE_TASKS.md` 里的二开章节已于 2026-08-13 全部迁入本文件，以消除这两处合并冲突面。根目录曾有三份一次性产出的中文文档（Claude Code OAuth 独立网关规格、Cloudflare 防护方案与源码审计），同日删除，需要时从 git 历史取回，见 [MERGE_RECORDS.md](./MERGE_RECORDS.md) 对应条目。
 - **订阅每日窗口测试残留**：`service/subscription_window_test.go`（本地新增）、`subscription_assign_idempotency_test.go`、`user_subscription_daily_quota_test.go` 的 stub 起点调整，以及 `subscription_service.go` 的一行注释翻译。**业务逻辑与上游完全一致**，属于历史二开被上游取代后剩下的测试侧残留，可在下次合并时考虑清理。
 - **`frontend/package.json`**：`pnpm.overrides` 比上游多一条 `nanoid@<3.3.18` 安全下限约束。不影响功能，但会让 `pnpm-lock.yaml` 与上游长期不同。
-- **根 `Makefile`**：`FRONTEND_CRITICAL_VITEST` 追加了 `backupObjectStorage.spec.ts`，以及充值档位相关的 payment 组件测试。CI 的 frontend job 只跑这个白名单，不登记等于用例不会被执行。
+- **根 `Makefile`**：`FRONTEND_CRITICAL_VITEST` 追加了 `backupObjectStorage.spec.ts`、充值档位相关的 payment 组件测试，以及 `views/auth/__tests__/MCPOAuthAuthorizeView.spec.ts`（2026-11-30）。CI 的 frontend job 只跑这个白名单，不登记等于用例不会被执行。
 - **`paseo.json`**：内容为 `{}` 的工具占位文件。
 
 ## 上游合并冲突高发点
@@ -1324,7 +1331,7 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
 按侵入程度排序，合并上游时优先检查：
 
 1. **装配文件**：`cmd/server/wire_gen.go`、`service/wire.go`、`repository/wire.go`、`handler/wire.go`、`server/routes/admin.go` —— 被 4 组功能反复修改。
-2. **设置链路 7 文件**：`service/domain_constants.go`、`setting_parse.go`、`setting_update.go`、`settings_view.go`、`handler/dto/settings.go`、`handler/admin/setting_handler.go`、`setting_handler_update.go` —— 同时承载请求审计、请求拦截，以及自定义菜单打开方式（`dto/settings.go` 的 `CustomMenuItem.OpenMode` 与 `setting_handler_update.go` 的取值校验）。
+2. **设置链路 7 文件**：`service/domain_constants.go`、`setting_parse.go`、`setting_update.go`、`settings_view.go`、`handler/dto/settings.go`、`handler/admin/setting_handler.go`、`setting_handler_update.go` —— 同时承载请求审计、请求拦截、自定义菜单打开方式（`dto/settings.go` 的 `CustomMenuItem.OpenMode` 与 `setting_handler_update.go` 的取值校验），以及「分组状态」`group_status_enabled` 与 MCP 后台开关 `mcp_access_enabled`（另有 `setting_public.go`、`setting_handler_audit.go` 与前端 `SettingsView.vue`）。上游新增设置字段时按字段逐个合并，并同步 `server/api_contract_test.go` 的后台设置快照，否则 CI 的契约测试会失败。
 3. **网关热路径**：`gateway_handler.go`、`gateway_handler_chat_completions.go`、`gateway_handler_responses.go`、`openai_chat_completions.go`、`openai_gateway_handler.go` —— 审计埋点与拦截判断都插在这里。
 4. **前端大文件**：`views/admin/SettingsView.vue`（+487 行，承载审计、拦截两组配置与自定义菜单打开方式下拉框）、`views/admin/BackupView.vue`（+145）、`views/admin/UsageView.vue`（+41）。
 5. **Realtime 语音链路**（2026-08-19 引入）：`routes/gateway.go` 两处 `/realtime` 闭包（上游若改 grok 语音路由必撞，保住 openai 分支即可）；`service/account.go` 的能力 switch（上游新增能力时保留 `realtime` case，否则语音调度全量失效）；`usage_log_repo_insert/query.go` 列序（上游加列时维持「audio 四列在 `session_id` 与 `created_at` 之间」，守护测试 `usage_log_session_id_unit_test.go` 会拦）；`pkg/openai/constants.go` 与 `pkg/xai/models.go` 默认模型表（上游刷新模型清单时保留语音条目，否则候选与 `/v1/models` 同时回退消失）；`billing_service.go` 的 `computeTokenBreakdown`（上游改计费拆分时需保 audio 分支与回退语义）；前端 `AccountTestModal.vue`、`GroupsView.vue`、三个账号弹窗。

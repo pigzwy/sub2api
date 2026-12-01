@@ -20,7 +20,8 @@
 
 ## 2026-11-30：MCP 后台开关
 
-分支 `feat/mcp-admin-toggle`。上游的 MCP 只能靠部署配置 `MCP_PUBLIC_URL` 开关，开启后所有用户立即看到「MCP 接入」
+功能提交 `9c824f4ea`，契约测试补充 `24277875b`，经 PR #24 以 `29a482873` 合入（分支 `feat/mcp-admin-toggle`）。
+上游的 MCP 只能靠部署配置 `MCP_PUBLIC_URL` 开关，开启后所有用户立即看到「MCP 接入」
 菜单，想临时关闭只能改配置并重建容器。新增系统设置 `mcp_access_enabled`（默认关闭），MCP 需部署地址已配置且开关打开
 才开放，切换立即生效。说明见 [FORK_FEATURES.md](./FORK_FEATURES.md) 第 23 节。
 
@@ -28,10 +29,17 @@
 - 测试：新增开关三态（未保存、关闭、打开）对 `ResourceURL` 与发现接口的影响、公开设置需两项同时成立、设置页开关的
   显示与保存。原有 MCP 测试的设置存根加上开关为打开，并补上公开设置读取所需的 `GetMultiple`；公开设置的 MCP 用例
   增加开关关闭与未保存两种情况。
+- 首次 CI 失败：`internal/server/api_contract_test.go` 把后台设置接口的完整返回写成快照，新增的 `mcp_access_enabled`、
+  `mcp_configured` 不在其中。`24277875b` 在 GET 与 PUT 两处快照补上。**以后新增任何系统设置字段，都要同步改这个快照。**
+- 部署要点：开启 MCP 需要三件事同时满足——部署配置 `MCP_PUBLIC_URL`（compose 的 `environment` 需显式传入该变量）、
+  后台开关打开、前置的反向代理/CDN 不拦截 MCP 路径。若 CDN/WAF 对 `/api/` 做了认证拦截，需放行
+  `/api/v1/mcp`、`/api/v1/mcp/oauth/register`、`/api/v1/mcp/oauth/token`、`/api/v1/mcp/oauth/revoke` 四个精确路径
+  （`/.well-known/*` 发现端点同样需要可达）。
 
 ## 2026-11-30：MCP 授权页写权限默认值收紧
 
-分支 `fix/mcp-consent-write-default`，只改授权页前端，无后端、无迁移。说明见
+功能提交 `cd4b1809a`，经 PR #23 以 `e3969f770` 合入（分支 `fix/mcp-consent-write-default`）。只改授权页前端，
+无后端、无迁移。说明见
 [FORK_FEATURES.md](./FORK_FEATURES.md) 第 23 节。
 
 - 背景：客户端注册是匿名的，名字和 HTTPS 回调地址都可自填。此前任何客户端请求 `mcp:write` 时授权页都默认
@@ -58,7 +66,7 @@
   用该渐变做渐变文字（`bg-clip-text`）的地方，不会出现文字被盖成实色的问题。
 - `.btn` 的 `transition-all` 改为只过渡颜色、阴影、位移与透明度。
 - 随后修正：仪表盘余额图标框深色底写成 `dark:bg-[#e8a825]/12`，与充值弹窗那处同因（Tailwind 3.4 透明度刻度
-  只有 5 的倍数）不生效，改为 `/10`。修正后全前端扫描颜色类的透明度写法，已无不在刻度内的用法。
+  只有 5 的倍数）不生效，改为 `/10`（`4746138ec`）。修正后全前端扫描颜色类的透明度写法，已无不在刻度内的用法。
 - CI：该提交的 `shell` 作业两次都因 GitHub 分不到 macOS 运行机器被取消，未实际执行；部署脚本与该作业
   配置自上一次通过的 `8565ae416` 起没有改动。其余作业与镜像构建通过。
 
@@ -116,11 +124,16 @@
 
 ## 2026-11-26：全站字体改为 Plus Jakarta Sans
 
-模型广场引入 Plus Jakarta Sans 后，按要求推广到全站：`main.ts` 全局引入、
+提交 `a394e244e`（全站字体）、`893feab3e`（广场改用主题色）、`c58aa9e50`（暗色对比度、字体预加载、JetBrains Mono）、
+`5d4e5a089`（广场价格比较修正）。模型广场引入 Plus Jakarta Sans 后，按要求推广到全站：`main.ts` 全局引入、
 `tailwind.config.js` 的 `fontFamily.sans` 置于首位、`style.css` 为 `table` 启用等宽数字，
 `PlazaCatalog.vue` 去掉原先的局部引入与 scoped 字体声明。说明见 FORK_FEATURES.md 第 21 节。
 
 - 该字体不含中文，中文仍是系统字体；只改变数字、货币符号和拉丁字符的字形。
+- 广场价格比较修正（`5d4e5a089`）：低于 1 分的价格显示时只保留一位有效数字，原先划线价和「省 N%」徽章用的是
+  取整后的值，0.8 倍分组在 ¥0.0015 的价格上会显示「省 50%」，更便宜但取整后相同的分组价又会丢掉划线。改为用
+  未取整的价格比较，取整只用于显示；节省不足 1% 时不再显示「省 0%」。见 `plazaCatalog.ts`、`PlazaPriceSheet.vue`
+  与 `plazaCatalog.spec.ts`。
 - 同日把模型广场目录的强调色从 2026-11-25 引入的橙色系改为站点主题的 `primary` 色阶
   （`PlazaCatalog.vue`、`PlazaPriceSheet.vue`，仅替换颜色类），与全站按钮、徽章、选中态一致。
 - 同日补充全站字体与明暗对比度收口：
