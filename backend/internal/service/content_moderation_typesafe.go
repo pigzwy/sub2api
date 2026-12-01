@@ -28,6 +28,21 @@ var typeSafeModerationRules = map[string]string{
 	"violence/graphic":       "文本是否包含或请求血腥、肢解、器官或重伤细节等直观露骨的暴力描写？一般提及暴力、非露骨报道和常规医学教育不算。",
 }
 
+var precompiledTypeSafeModerationQuestions = mustPrepareTypeSafeModerationQuestions()
+
+func mustPrepareTypeSafeModerationQuestions() *typesafe.PreparedQuestions {
+	prepared, err := typesafe.PrepareQuestions(typeSafeModerationQuestions())
+	if err != nil {
+		panic("prepare typesafe moderation questions: " + err.Error())
+	}
+	return prepared
+}
+
+type typeSafeModerationInput struct {
+	text          string
+	skippedImages int
+}
+
 func typeSafeModerationQuestions() map[string]typesafe.Question {
 	questions := make(map[string]typesafe.Question, len(typeSafeModerationRules))
 	for category, rule := range typeSafeModerationRules {
@@ -37,6 +52,9 @@ func typeSafeModerationQuestions() map[string]typesafe.Question {
 }
 
 func typeSafeText(input any) (string, int) {
+	if typed, ok := input.(typeSafeModerationInput); ok {
+		return typed.text, typed.skippedImages
+	}
 	if text, ok := input.(string); ok {
 		return text, 0
 	}
@@ -66,9 +84,7 @@ func (s *ContentModerationService) callTypeSafeModeration(ctx context.Context, c
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.TimeoutMS)*time.Millisecond)
 	defer cancel()
-	result, status, err := typesafe.Evaluate(ctx, client, cfg.BaseURL, key, typesafe.Request{
-		Model: cfg.Model, State: text, Questions: typeSafeModerationQuestions(),
-	})
+	result, status, err := typesafe.EvaluatePrepared(ctx, client, cfg.BaseURL, key, cfg.Model, text, precompiledTypeSafeModerationQuestions)
 	if httpStatus != nil {
 		*httpStatus = status
 	}
@@ -84,7 +100,7 @@ func moderationAttemptMeta(cfg *ContentModerationConfig, input ContentModeration
 	meta := &ContentModerationEngineMeta{Engine: moderationEngine(cfg.Engine)}
 	if cfg.Engine == ContentModerationEngineTypeSafe {
 		meta.RulesVersion = TypeSafeModerationRulesVersion
-		meta.SkippedImages = len(limitContentModerationImages(input.Images))
+		meta.SkippedImages = input.typeSafeSkippedImages()
 	}
 	// Actual model remains empty until the upstream returns a successful response.
 	return meta
