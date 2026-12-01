@@ -369,15 +369,31 @@ func MCPOAuthSupportedScopes() []string {
 	return []string{MCPOAuthScope, MCPOAuthWriteScope}
 }
 
+// normalizeMCPOAuthScope accepts an OAuth scope list (RFC 6749 §3.3: space-delimited,
+// order-independent) made of distinct supported scopes and reduces it to the requested
+// access level. MCP SDK clients that authorize without a WWW-Authenticate challenge send
+// every advertised scope ("mcp mcp:write"), so a list containing mcp:write requests write
+// access. Unknown or repeated scopes are rejected.
 func normalizeMCPOAuthScope(scope string) (string, bool) {
 	fields := strings.Fields(scope)
 	if len(fields) == 0 {
 		return MCPOAuthScope, true
 	}
-	if len(fields) == 1 && (fields[0] == MCPOAuthScope || fields[0] == MCPOAuthWriteScope) {
-		return fields[0], true
+	result := MCPOAuthScope
+	seen := make(map[string]struct{}, len(fields))
+	for _, field := range fields {
+		if field != MCPOAuthScope && field != MCPOAuthWriteScope {
+			return "", false
+		}
+		if _, dup := seen[field]; dup {
+			return "", false
+		}
+		seen[field] = struct{}{}
+		if field == MCPOAuthWriteScope {
+			result = MCPOAuthWriteScope
+		}
 	}
-	return "", false
+	return result, true
 }
 
 func mcpOAuthGrantScope(grant *MCPOAuthGrant) string {

@@ -145,6 +145,17 @@ function errorMessage(error: unknown, fallback: string): string {
   return typeof message === 'string' && message ? message : fallback
 }
 
+// An OAuth scope list (space-delimited, order-independent) of distinct supported scopes.
+// MCP SDK clients that authorize without a challenge request every advertised scope
+// ("mcp mcp:write"); a list containing mcp:write asks for write access. Mirrors the server.
+function requestedOAuthScope(raw: string | undefined): MCPOAuthScope | null {
+  const fields = (raw ?? '').split(' ').filter(Boolean)
+  if (fields.length === 0) return 'mcp'
+  if (new Set(fields).size !== fields.length) return null
+  if (fields.some(field => field !== 'mcp' && field !== 'mcp:write')) return null
+  return fields.includes('mcp:write') ? 'mcp:write' : 'mcp'
+}
+
 function parseAuthorization(): MCPAuthorization {
   const required = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'resource'] as const
   const allowed = [...required, 'scope', 'state']
@@ -157,14 +168,14 @@ function parseAuthorization(): MCPAuthorization {
   }
   if (required.some(key => !values[key]) || values.response_type !== 'code' ||
     values.code_challenge_method !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(values.code_challenge) ||
-    (values.scope !== undefined && values.scope !== '' && values.scope !== 'mcp' && values.scope !== 'mcp:write')) {
+    requestedOAuthScope(values.scope) === null) {
     throw new Error(t('mcp.invalidRequest'))
   }
   return values as unknown as MCPAuthorization
 }
 
 function validatePreview(result: MCPConsent, request: MCPAuthorization): void {
-  const expectedScope: MCPOAuthScope = request.scope === 'mcp:write' ? 'mcp:write' : 'mcp'
+  const expectedScope = requestedOAuthScope(request.scope)
   if (result.client_id !== request.client_id || result.redirect_uri !== request.redirect_uri ||
     result.resource !== request.resource || result.scope !== expectedScope || typeof result.client_name !== 'string') {
     throw new Error(t('mcp.invalidRequest'))

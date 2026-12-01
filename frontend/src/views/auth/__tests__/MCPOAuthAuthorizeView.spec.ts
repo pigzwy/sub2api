@@ -140,7 +140,8 @@ describe('MCP OAuth consent', () => {
     { code_challenge_method: 'plain' },
     { code_challenge: 'short' },
     { scope: 'mcp admin' },
-    { scope: 'mcp mcp:write' },
+    { scope: 'mcp:write mcp:write' },
+    { scope: 'mcp mcp' },
     { scope: 'write' },
     { scope: ['mcp:write'] },
     { extra: 'unsupported' }
@@ -449,5 +450,40 @@ describe('MCP OAuth consent', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(authorize).toHaveBeenCalledWith({ authorization: request, approved: true, scope: 'admin', read_only: false })
+  })
+
+  // MCP SDK clients that authorize without a challenge request every advertised scope.
+  it.each(['mcp mcp:write', 'mcp:write mcp'])('accepts the scope list %j as a write request', async (scopeList) => {
+    const writeRequest: MCPAuthorization = { ...request, redirect_uri: loopbackRedirect, scope: scopeList }
+    routeState.current.query = { ...writeRequest }
+    previewAuthorization.mockResolvedValue({ ...consent, redirect_uri: loopbackRedirect, scope: 'mcp:write' })
+    authorize.mockResolvedValue({ redirect_url: `${loopbackRedirect}?code=opaque-code&state=encoded-state` })
+    const wrapper = render()
+    await flushPromises()
+    expect(previewAuthorization).toHaveBeenCalledWith(writeRequest)
+    expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readWrite')
+    expect(wrapper.get('[data-testid="requested-write-hint"]').text()).toBe('mcp.requestedWriteHint')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(authorize).toHaveBeenCalledWith({ authorization: writeRequest, approved: true, scope: 'user', read_only: false })
+  })
+
+  it('defaults a scope list from an external client to read-only', async () => {
+    const external = 'https://client.example.com/callback'
+    routeState.current.query = { ...request, redirect_uri: external, scope: 'mcp mcp:write' }
+    previewAuthorization.mockResolvedValue({ ...consent, redirect_uri: external, scope: 'mcp:write' })
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.get('#mcp-consent-permissions').text()).toContain('mcp.readOnly')
+    expect(wrapper.get('[data-testid="requested-write-hint"]').text()).toBe('mcp.requestedWriteHintReadOnlyDefault')
+  })
+
+  it('rejects a preview that does not report write access for a scope list containing mcp:write', async () => {
+    routeState.current.query = { ...request, scope: 'mcp mcp:write' }
+    previewAuthorization.mockResolvedValue({ ...consent, scope: 'mcp' })
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('mcp.invalidRequest')
+    expect(wrapper.find('form').exists()).toBe(false)
   })
 })

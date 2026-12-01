@@ -420,7 +420,7 @@ func TestMCPOAuthWriteScopeConsentDowngradeAndRefreshBoundaries(t *testing.T) {
 	})
 
 	t.Run("invalid scopes are rejected in preview decide and token", func(t *testing.T) {
-		for _, badScope := range []string{"mcp admin", "mcp mcp:write", "write", "mcp mcp", "MCP:WRITE"} {
+		for _, badScope := range []string{"mcp admin", "mcp:write mcp:write", "write", "mcp mcp", "MCP:WRITE"} {
 			t.Run(badScope, func(t *testing.T) {
 				f := newMCPOAuthFixture(t)
 				badAuth := f.authorize
@@ -877,4 +877,29 @@ func TestRevokeAllUserTokensAlsoRevokesMCPGrants(t *testing.T) {
 	require.Equal(t, []int64{7}, revoker.userIDs)
 	revoker.err = errors.New("database unavailable")
 	require.ErrorIs(t, auth.RevokeAllUserTokens(context.Background(), 7), revoker.err)
+}
+
+// MCP SDK clients that authorize without a WWW-Authenticate challenge request every
+// advertised scope, e.g. "mcp mcp:write". The list is order-independent.
+func TestNormalizeMCPOAuthScopeAcceptsScopeLists(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want string
+		ok   bool
+	}{
+		{"", MCPOAuthScope, true},
+		{"mcp", MCPOAuthScope, true},
+		{"mcp:write", MCPOAuthWriteScope, true},
+		{"mcp mcp:write", MCPOAuthWriteScope, true},
+		{"mcp:write mcp", MCPOAuthWriteScope, true},
+		{"  mcp   mcp:write  ", MCPOAuthWriteScope, true},
+		{"mcp mcp", "", false},
+		{"mcp:write mcp:write", "", false},
+		{"mcp mcp:write admin", "", false},
+		{"MCP mcp:write", "", false},
+	} {
+		got, ok := normalizeMCPOAuthScope(tc.raw)
+		require.Equal(t, tc.ok, ok, tc.raw)
+		require.Equal(t, tc.want, got, tc.raw)
+	}
 }
