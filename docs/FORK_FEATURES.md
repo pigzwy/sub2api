@@ -1220,6 +1220,10 @@ frontend/src/components/account/EditAccountModal.vue
 `GET /api/v1/model-plaza`（由官网的反向代理转发）。代价：登录用户在广场里看不到自己的专属分组与
 专属倍率，只有公开价格。CSP 的 `frame-src` 强制包含官网域名（`security_headers.go` 的
 `requiredCSPDirectiveValues`），后台自定义 CSP 也不会把它挤掉。
+官网页面通过 `postMessage` 上报高度（`pigcode-pricing-height`），本页只接受来源为官网域名**且**发送方是本页 iframe 的消息
+（2026-12-01 起，同源的其他窗口发来的忽略）。8 秒内没有握手：iframe 还没加载完时显示超时面板，但 **iframe 保留在页面里**，
+慢网络下加载完成后自动显示；已加载但没有上报高度时，在上方显示重试与新窗口打开的提示条。测试见
+`views/__tests__/ModelPlazaView.spec.ts`。
 
 **2. 官网状态页的数据接口。** `GET /api/v1/internal/site/status`
 （`handler/site_snapshot_handler.go`、`repository/site_status_repo.go`、`routes/site_snapshot.go`）。
@@ -1326,7 +1330,7 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
 - **文档**：二开文档只有 `docs/MERGE_RECORDS.md` 与 `docs/FORK_FEATURES.md`（本文件）两份。**所有上游文档保持与上游逐字一致，零本地改动**——原先加在 `DEV_GUIDE.md` 与 `docs/ASYNC_IMAGE_TASKS.md` 里的二开章节已于 2026-08-13 全部迁入本文件，以消除这两处合并冲突面。根目录曾有三份一次性产出的中文文档（Claude Code OAuth 独立网关规格、Cloudflare 防护方案与源码审计），同日删除，需要时从 git 历史取回，见 [MERGE_RECORDS.md](./MERGE_RECORDS.md) 对应条目。
 - **订阅每日窗口测试残留**：`service/subscription_window_test.go`（本地新增）、`subscription_assign_idempotency_test.go`、`user_subscription_daily_quota_test.go` 的 stub 起点调整，以及 `subscription_service.go` 的一行注释翻译。**业务逻辑与上游完全一致**，属于历史二开被上游取代后剩下的测试侧残留，可在下次合并时考虑清理。
 - **`frontend/package.json`**：`pnpm.overrides` 比上游多一条 `nanoid@<3.3.18` 安全下限约束。不影响功能，但会让 `pnpm-lock.yaml` 与上游长期不同。
-- **根 `Makefile`**：`FRONTEND_CRITICAL_VITEST` 追加了 `backupObjectStorage.spec.ts`、充值档位相关的 payment 组件测试，以及 `views/auth/__tests__/MCPOAuthAuthorizeView.spec.ts`（2026-11-30）。CI 的 frontend job 只跑这个白名单，不登记等于用例不会被执行。
+- **根 `Makefile`**：`FRONTEND_CRITICAL_VITEST` 追加了 `backupObjectStorage.spec.ts`、充值档位相关的 payment 组件测试，`views/auth/__tests__/MCPOAuthAuthorizeView.spec.ts`（2026-11-30）与 `views/__tests__/ModelPlazaView.spec.ts`（2026-12-01）。CI 的 frontend job 只跑这个白名单，不登记等于用例不会被执行。
 - **`paseo.json`**：内容为 `{}` 的工具占位文件。
 
 ## 上游合并冲突高发点
