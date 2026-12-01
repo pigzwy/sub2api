@@ -74,7 +74,10 @@ func deferAccountModerationIfNeeded(
 }
 
 // resetWSRetryAccountModeration 在 WebSocket 后续轮次因故障切换以新 turn 1 重放时，
-// 按当前重放载荷重建待审上下文并清空旧轮次缓存；若当前无排除账户则立即同步审计。
+// 为「上一个账户在排除名单里、因而这一轮被跳过审计」的情况按重放载荷重建待审上下文。
+//
+// 其余情况这一轮在首次发送前已经审过（没有配置排除账户的站点恒走这条），重放时不再审：
+// 命中结果不按请求去重，重复审计会让同一条内容被记录、通知并计入违规次数两次。
 func resetWSRetryAccountModeration(
 	c *gin.Context,
 	reqLog *zap.Logger,
@@ -85,17 +88,18 @@ func resetWSRetryAccountModeration(
 	model string,
 	payload []byte,
 ) *securityaudit.Decision {
-	if c == nil || c.Request == nil {
+	if c == nil || c.Request == nil || svc == nil {
 		return nil
 	}
-	if c.Keys != nil {
-		delete(c.Keys, pendingAccountModerationContextKey)
-		delete(c.Keys, securityAuditWSDedupeContextKey)
-		delete(c.Keys, opsAccountIDKey)
-	}
-	if svc == nil {
+	// 上一个账户未知时按未审处理，宁可多审一次也不放行未审内容。
+	previousAccountID := boundAccountIDFromGinContext(c)
+	if previousAccountID > 0 && !svc.IsAccountExcluded(c.Request.Context(), previousAccountID) {
 		return nil
 	}
+	// 经 c.Set 写入以持有 gin 的上下文锁；读取方均按 nil 处理。
+	// 不清除 opsAccountIDKey：重试未选到新账户时，运维错误日志仍需要它定位出错的账户。
+	c.Set(pendingAccountModerationContextKey, nil)
+	c.Set(securityAuditWSDedupeContextKey, nil)
 	input := buildContentModerationInput(c, apiKey, subject, protocol, model, payload)
 	if trimmedModel := strings.TrimSpace(model); trimmedModel != "" {
 		input.Model = trimmedModel
@@ -158,6 +162,8 @@ func checkSelectedAccountModeration(c *gin.Context, accountID int64) *securityau
 	checkInput.AccountID = accountID
 	legacyDecision := runContentModerationWithInput(ctx, pending.reqLog, pending.svc, checkInput)
 	pending.checkedNonExcl = true
+	// 结论已缓存，不再需要请求体副本；长连接上不释放会一直占着这份内存。
+	pending.input.Body = nil
 	if legacyDecision == nil {
 		return nil
 	}

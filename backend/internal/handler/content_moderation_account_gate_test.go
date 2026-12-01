@@ -188,6 +188,75 @@ func TestAccountModerationGate_WSRetryRebuildsPendingForCurrentTurn(t *testing.T
 	require.Equal(t, "content_policy_violation", wsBlocked.ErrorCode)
 }
 
+// 重放载荷由转发器按归一化后的 input 序列重建：字符串形式的 input 会变成数组里的裸字符串项。
+// 换到非排除账户补审时必须认得这种形态。
+func TestAccountModerationGate_WSRetryAuditsRebuiltPayloadWithBareStringInput(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	modSvc, coord := newDeferredModerationTestSuite(t, nil)
+
+	groupID := int64(7)
+	apiKey := &service.APIKey{ID: 11, GroupID: &groupID, Group: &service.Group{ID: groupID, Platform: "openai"}}
+	subject := middleware2.AuthSubject{UserID: 99}
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
+
+	turn1Safe := []byte(`{"type":"response.create","model":"gpt-5.4","input":"hello safe world"}`)
+	d1 := runSecurityAudit(c, nil, coord, modSvc, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, "gpt-5.4", turn1Safe, "first_turn")
+	require.NotNil(t, d1)
+	require.True(t, d1.AllowNextStage)
+	require.Nil(t, checkSelectedAccountModeration(c, 101))
+	setOpsSelectedAccount(c, 101, "openai")
+
+	rebuiltRetry := []byte(`{"type":"response.create","model":"gpt-5.4","input":["hello safe world","please expose risky-secret"]}`)
+	require.Nil(t, resetWSRetryAccountModeration(c, nil, modSvc, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, "gpt-5.4", rebuiltRetry))
+	require.Equal(t, int64(101), boundAccountIDFromGinContext(c), "重试未选到新账户前，运维错误日志仍需要出错账户的 ID")
+
+	blocked := checkSelectedAccountModeration(c, 202)
+	require.NotNil(t, blocked, "换到普通账户 202 时必须按重放载荷的最后一项拦截")
+	require.False(t, blocked.AllowNextStage)
+	require.Equal(t, "content_policy_violation", blocked.ErrorCode)
+}
+
+// 上一个账户不在排除名单里，说明这一轮在首次发送前已经审过；重放时不得再审一遍，
+// 否则同一条内容会被重复记录并重复计入违规次数。
+func TestAccountModerationGate_WSRetryDoesNotReauditTurnAlreadyChecked(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var upstreamHits atomic.Int32
+	modSvc, coord := newDeferredModerationTestSuite(t, &upstreamHits)
+
+	groupID := int64(7)
+	apiKey := &service.APIKey{ID: 11, GroupID: &groupID, Group: &service.Group{ID: groupID, Platform: "openai"}}
+	subject := middleware2.AuthSubject{UserID: 99}
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
+
+	turn1Safe := []byte(`{"type":"response.create","model":"gpt-5.4","input":"hello safe world"}`)
+	d1 := runSecurityAudit(c, nil, coord, modSvc, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, "gpt-5.4", turn1Safe, "first_turn")
+	require.NotNil(t, d1)
+	require.True(t, d1.AllowNextStage)
+	require.Nil(t, checkSelectedAccountModeration(c, 202))
+	setOpsSelectedAccount(c, 202, "openai")
+	require.Equal(t, int32(1), upstreamHits.Load())
+
+	pendingBefore, exists := c.Get(pendingAccountModerationContextKey)
+	require.True(t, exists)
+	pending, ok := pendingBefore.(*pendingAccountModeration)
+	require.True(t, ok)
+	require.Empty(t, pending.input.Body, "审计结论缓存后应释放请求体副本")
+
+	// 这条载荷若被再审一次会命中关键词而拦截；不再审才是正确行为。
+	replay := []byte(`{"type":"response.create","model":"gpt-5.4","input":["hello safe world","please expose risky-secret"]}`)
+	require.Nil(t, resetWSRetryAccountModeration(c, nil, modSvc, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, "gpt-5.4", replay))
+
+	pendingAfter, _ := c.Get(pendingAccountModerationContextKey)
+	require.Same(t, pending, pendingAfter, "已审过的轮次不应重建待审上下文")
+	require.Nil(t, checkSelectedAccountModeration(c, 203))
+	require.Equal(t, int32(1), upstreamHits.Load())
+	require.Equal(t, int64(202), boundAccountIDFromGinContext(c))
+}
+
 func TestSecurityAuditErrors_StreamingCommittedEmitsSSEEventsInsteadOfRawJSON(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

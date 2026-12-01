@@ -191,26 +191,13 @@ func TestContentModerationCleanCacheDoesNotCacheErrorsFlaggedOrMultiImage(t *tes
 		cfg.Enabled = true
 		cfg.Mode = ContentModerationModePreBlock
 		cfg.BaseURL = server.URL
-		cfg.APIKeys = []string{"sk-test"}
+		// Two keys: the first request's failure freezes one key for 10s, so the
+		// second request still has a usable key and reaches the upstream.
+		cfg.APIKeys = []string{"sk-1", "sk-2"}
 		cfg.RetryCount = 0
 		rawCfg, err := json.Marshal(cfg)
 		require.NoError(t, err)
-
 		svc := NewContentModerationService(
-			&contentModerationTestSettingRepo{values: map[string]string{
-				SettingKeyRiskControlEnabled:      "true",
-				SettingKeyContentModerationConfig: string(rawCfg),
-			}},
-			&contentModerationTestRepo{},
-			&contentModerationTestHashCache{},
-			nil, nil, nil, nil, nil,
-		)
-		// Allow second request after 10s freeze is avoided by using a fresh key or 400 non-freezing error.
-		// Replace status check with HTTP 400 (non-freezing) on another subtest below; here use 2 keys.
-		cfg.APIKeys = []string{"sk-1", "sk-2"}
-		rawCfg, err = json.Marshal(cfg)
-		require.NoError(t, err)
-		svc = NewContentModerationService(
 			&contentModerationTestSettingRepo{values: map[string]string{
 				SettingKeyRiskControlEnabled:      "true",
 				SettingKeyContentModerationConfig: string(rawCfg),
@@ -256,8 +243,8 @@ func TestContentModerationCleanCacheDoesNotCacheErrorsFlaggedOrMultiImage(t *tes
 
 		svc := NewContentModerationService(
 			&contentModerationTestSettingRepo{values: map[string]string{
-				SettingKeyRiskControlEnabled:      "true",
-				SettingKeyContentModerationConfig: string(rawCfg),
+				SettingKeyRiskControlEnabled:       "true",
+				SettingKeyContentModerationConfig:  string(rawCfg),
 				SettingKeyCyberPolicyUserAllowlist: "999",
 			}},
 			&contentModerationTestRepo{},
@@ -833,18 +820,18 @@ func BenchmarkContentModerationInputHashLargeImage(b *testing.B) {
 
 func BenchmarkExtractContentModerationPairLongHistory(b *testing.B) {
 	var sb strings.Builder
-	sb.WriteString(`{"messages":[`)
+	_, _ = sb.WriteString(`{"messages":[`)
 	for i := 0; i < 200; i++ {
 		if i > 0 {
-			sb.WriteByte(',')
+			_ = sb.WriteByte(',')
 		}
 		if i%2 == 0 {
-			sb.WriteString(`{"role":"user","content":"historical message with context payload 1234567890"}`)
+			_, _ = sb.WriteString(`{"role":"user","content":"historical message with context payload 1234567890"}`)
 		} else {
-			sb.WriteString(`{"role":"assistant","content":"historical assistant response payload 1234567890"}`)
+			_, _ = sb.WriteString(`{"role":"assistant","content":"historical assistant response payload 1234567890"}`)
 		}
 	}
-	sb.WriteString(`,{"role":"user","content":[{"type":"text","text":"<system-reminder>ctx</system-reminder>"},{"type":"text","text":"继续"}]}]}`)
+	_, _ = sb.WriteString(`,{"role":"user","content":[{"type":"text","text":"<system-reminder>ctx</system-reminder>"},{"type":"text","text":"继续"}]}]}`)
 	body := []byte(sb.String())
 
 	b.ReportAllocs()

@@ -172,13 +172,13 @@ func (p *PreparedQuestions) marshalRequest(model, state string) ([]byte, error) 
 	}
 	var buf bytes.Buffer
 	buf.Grow(len(modelJSON) + len(stateJSON) + len(p.raw) + 32)
-	buf.WriteString(`{"model":`)
-	buf.Write(modelJSON)
-	buf.WriteString(`,"state":`)
-	buf.Write(stateJSON)
-	buf.WriteString(`,"questions":`)
-	buf.Write(p.raw)
-	buf.WriteByte('}')
+	_, _ = buf.WriteString(`{"model":`)
+	_, _ = buf.Write(modelJSON)
+	_, _ = buf.WriteString(`,"state":`)
+	_, _ = buf.Write(stateJSON)
+	_, _ = buf.WriteString(`,"questions":`)
+	_, _ = buf.Write(p.raw)
+	_ = buf.WriteByte('}')
 	return buf.Bytes(), nil
 }
 

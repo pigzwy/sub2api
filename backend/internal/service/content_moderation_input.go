@@ -342,6 +342,12 @@ func (collector moderationTextCollector) collectLastResponsesInput(input gjson.R
 }
 
 func (collector moderationTextCollector) collectResponsesItem(item gjson.Result, state *moderationExtractState) {
+	// 数组里的裸字符串项等同于一条用户文本。WebSocket 当前轮故障切换重放时，
+	// 原本为字符串的 input 会被归一化成这种形态；不识别它就等于放行未审内容。
+	if item.Type == gjson.String {
+		collector.addModerationText(state, item.String())
+		return
+	}
 	var roleVal, contentVal, typeVal, textVal gjson.Result
 	item.ForEach(func(k, v gjson.Result) bool {
 		switch k.String() {
