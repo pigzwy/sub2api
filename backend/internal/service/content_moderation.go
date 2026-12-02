@@ -1172,7 +1172,15 @@ func (s *ContentModerationService) checkSync(ctx context.Context, input ContentM
 	moderationInput := content.ModerationInput()
 	if s != nil && queueDelay == nil && hashText != "" && !nonReusable {
 		sfKey := hex.EncodeToString(evalDigest[:16]) + ":" + hashText
-		ch := s.inflightSync.DoChan(sfKey, func() (any, error) {
+		ch := s.inflightSync.DoChan(sfKey, func() (out any, outErr error) {
+			// singleflight 会在它自己的 goroutine 里把 panic 重新抛出，绕过 worker 与 gin 的
+			// recover 直接打挂进程；在这里转成错误，按一次审计失败处理。
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("content_moderation.flight_panic", "recover", r)
+					out, outErr = nil, fmt.Errorf("moderation call panicked: %v", r)
+				}
+			}()
 			sharedCtx := context.WithoutCancel(ctx)
 			return s.callModeration(sharedCtx, cfg, moderationInput, trackPreBlock)
 		})

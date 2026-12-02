@@ -302,6 +302,13 @@ func (collector moderationTextCollector) collectLastResponsesInput(input gjson.R
 }
 
 func (collector moderationTextCollector) collectSingleResponsesItem(item gjson.Result, parts *[]string, images *[]string) {
+	// 数组里的裸字符串项等同于一条用户文本，与 input 整体为字符串时同样处理。
+	// WebSocket 当前轮故障切换重放时，原本为字符串的 input 会被归一化成这种形态；
+	// 不识别它，换到非排除账户补审时就会提取到空内容而放行。
+	if item.Type == gjson.String {
+		collector.addModerationText(parts, item.String())
+		return
+	}
 	role := strings.ToLower(strings.TrimSpace(item.Get("role").String()))
 	if role != "" && role != "user" {
 		return
