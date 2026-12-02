@@ -83,7 +83,6 @@ func isImageSafetyRefusalMessage(message string) bool {
 // ImageSafetyRecordInput 是一次图像上游安全拒绝的风控记录入参。
 type ImageSafetyRecordInput struct {
 	RequestID         string
-	AccountID         int64
 	UserID            int64
 	UserEmail         string
 	APIKeyID          int64
@@ -120,10 +119,8 @@ func (s *ContentModerationService) RecordImageSafetyEvent(ctx context.Context, i
 	if !runtimeSnapshot.riskControlEnabled {
 		return
 	}
-	if runtimeSnapshot.isAccountExcluded(in.AccountID) {
-		return
-	}
-	if !runtimeSnapshot.includesGroup(in.GroupID) || !runtimeSnapshot.includesModel(in.Model) {
+	cfg := runtimeSnapshot.config
+	if !cfg.includesGroup(in.GroupID) || !cfg.includesModel(in.Model) {
 		return
 	}
 	var userID *int64

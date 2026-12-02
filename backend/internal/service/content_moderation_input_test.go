@@ -179,17 +179,6 @@ func TestExtractContentModerationInput_ResponsesLastUserMessageExtracted(t *test
 	require.Equal(t, "latest", input.Text)
 }
 
-// WebSocket 当前轮故障切换重放时，字符串形式的 input 会被归一化成数组里的裸字符串项。
-// 它必须按用户文本提取，否则换到非排除账户补审时会提取到空内容而放行。
-func TestExtractContentModerationInput_ResponsesBareStringItemExtracted(t *testing.T) {
-	body := []byte(`{"model":"gpt-5.4","input":["earlier turn","latest turn"]}`)
-
-	input := ExtractContentModerationInput(ContentModerationProtocolOpenAIResponses, body)
-
-	require.Equal(t, "latest turn", input.Text)
-	require.Equal(t, "latest turn", extractContentModerationKeywordText(ContentModerationProtocolOpenAIResponses, body))
-}
-
 func TestExtractContentModerationInput_ResponsesLastIsAssistantSkipped(t *testing.T) {
 	body := []byte(`{
 		"input":[
