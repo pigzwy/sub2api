@@ -8,13 +8,13 @@
 
 | 项 | 值 |
 |---|---|
-| 最近补录日期 | 2026-12-01（合并上游 v0.2.26；新增并补全第 23 节；按提交逐条核对 2026-11-18 以来的二开记录） |
-| 上游基线 | `f53641e53`（版本文件 `0.2.26`，已合并入本分支） |
-| 与上述上游基线的共同祖先 | `f53641e53` |
+| 最近补录日期 | 2026-12-02（合并上游 v0.2.27；内容审计排除账户与热路径改用上游实现，仅保留 5 处审查修复；其余章节未作全量重审） |
+| 上游基线 | `4f41f253f`（版本文件 `0.2.27`，已合并入本分支） |
+| 与上述上游基线的共同祖先 | `4f41f253f` |
 | 差异规模 | 以以下重新核对命令为准 |
 
-2026-11-30 从 `0f6671457` 合并上游至 `f53641e53`；`VERSION` 为 `0.2.26`
-（此前 2026-11-25 从 `77cbfe706` 合并至 `0f6671457`，`VERSION` 为 `0.2.25`；
+2026-12-02 从 `f53641e53` 合并上游至 `4f41f253f`；`VERSION` 为 `0.2.27`
+（此前 2026-11-30 从 `0f6671457` 合并至 `f53641e53`，`VERSION` 为 `0.2.26`；2026-11-25 从 `77cbfe706` 合并至 `0f6671457`，`VERSION` 为 `0.2.25`；
 2026-11-18 从 `2e9437877` 合并至 `2af3f1e15`，`VERSION` 为 `0.2.23`）。
 这里记录已合并基线，不表示当前远端上游没有更新。
 
@@ -1364,6 +1364,16 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
    保住三点即可：`scopes_supported` 含 `mcp:write`；令牌接口返回实际授予的 scope 并拒绝刷新时升权；
    授权页只对本机回环回调的 `mcp:write` 请求默认「允许修改」、外部回调默认只读，切到管理员范围时重置为只读；`ResourceURL` 保留后台开关 `mcp_access_enabled` 的判断，上游若改用其它方式决定 MCP 是否开启，需把该开关接到新入口。
 
+10. **内容审计排除账户门**（2026-12-02，上游 #9191 的实现上保留 5 处审查修复）：
+    `handler/content_moderation_account_gate.go` 的 `resetWSRetryAccountModeration` 与 `checkSelectedAccountModeration`、
+    `service/content_moderation_input.go` 的 `collectSingleResponsesItem`、`service/content_moderation.go` 中
+    `inflightSync.DoChan` 的闭包。上游重写这几处时保住四点即可：数组里的裸字符串项按用户文本提取；
+    当前轮换号重放只在上一个账户属于排除名单时才重建待审上下文（已审过的轮次不重审）；重置时不清除
+    `ops_account_id` 且经 `c.Set` 写上下文；审计出结论后释放请求体副本、singleflight 闭包内 recover。
+    回归用例在 `content_moderation_account_gate_test.go`（`WSRetryAuditsRebuiltPayloadWithBareStringInput`、
+    `WSRetryDoesNotReauditTurnAlreadyChecked`）与 `content_moderation_input_test.go`
+    （`ResponsesBareStringItemExtracted`）。上游若自行修掉对应问题，直接采用上游实现并删除这里的差异。
+
 **Go 版本升级必查 Dockerfile**：上游 v0.1.177 把 `backend/go.mod` 升到 1.26.6、四处 workflow 断言也同步改了，**但漏了三个 Dockerfile**（根 `Dockerfile`、`deploy/Dockerfile`、`backend/Dockerfile`），它们仍钉在 `golang:1.26.5-alpine`。官方 golang 镜像设了 `GOTOOLCHAIN=local`，容器里的 Go 低于 go.mod 要求时不会自动下载工具链，直接报 `go.mod requires go >= 1.26.6 (running go 1.26.5; GOTOOLCHAIN=local)`，镜像构建在 `go mod download` 一步失败。本分支已在 2026-08-15 修正为 1.26.6。
 注意上游 `DEV_GUIDE.md` 的升级指引只列了 go.mod 与四处 workflow 断言，**没有提 Dockerfile**——这正是它自己翻车的原因。合并任何带 Go 版本变更的上游代码时，务必执行：
 
@@ -1384,6 +1394,7 @@ grep "^go " backend/go.mod
 |---|---|---|
 | 按响应模型计费 | 2026-08-12 | 上游实现含确定性价格识别、冲突回退、零价保护、渠道价格边界与媒体用量保护，本地实现已完全移除，diff 中无残留 |
 | 数据库备份与对象存储 | 2026-08-12 | 上游实现含大文件分卷上传、恢复与失败清理；当前 `backup_service.go` 的本地差异只是视频转存所需的 `RegisterS3ConfigInvalidator` 钩子 |
+| 内容审计排除账户与热路径优化 | 2026-12-02 | 二开分支 `perf/content-moderation-hotpath`（`4074d3b37`、`a56ed6f9f`）与上游 #9191 是同一设计的两个版本。上游版含维护者审计修复（排除账户不再压制 image_safety / cyber_policy 的记录与封禁计数、超限多图不复用放行缓存、账户搜索按字符截断等）和后台 worker 的 `Stop`，二开版已整体回滚（`01151543a`）；仅在上游代码上保留 5 处审查修复，见「上游合并冲突高发点」第 10 项 |
 | 订阅额度滚动窗口 | 上游自行实现 | 上游改为按自然日对齐的 `automaticDailyWindowStartAt`，生产代码与上游一致，仅剩测试侧残留 |
 
 ## 验证命令
