@@ -559,15 +559,17 @@ func StableGrokVideoBillingRequestID(taskRequestID string) string {
 	return "grok-video:" + taskRequestID
 }
 
-// Official xAI async video status success shape (docs.x.ai Video Generation):
+// Official and live xAI async video status success shapes:
 //
-//	{"status":"done","model":"grok-imagine-video-1.5","video":{"url":"...","duration":8,"respect_moderation":true}}
+//	docs.x.ai: {"status":"done","model":"grok-imagine-video-1.5","video":{"url":"...","duration":8,"respect_moderation":true}}
+//	live API:  {"status":"completed","model":"grok-imagine-video-1.5","progress":100,"video":{"url":"...","duration":8,"respect_moderation":true}}
 //
 // Request may include resolution ("480p"|"720p"|"1080p"); completed status does not
 // document a resolution field — bill resolution from the create-time request snapshot.
 
-// IsGrokVideoStatusBillable matches official success: status == "done" AND non-empty video.url.
-// pending / expired / failed, or done without a video URL, are not billable.
+// IsGrokVideoStatusBillable matches terminal success: status in {"done", "completed"},
+// video.respect_moderation != false, and non-empty video.url.
+// pending / expired / failed, moderation-blocked responses, or completion without a video URL are not billable.
 func IsGrokVideoStatusBillable(statusBody []byte) bool {
 	if len(statusBody) == 0 || !gjson.ValidBytes(statusBody) {
 		return false
@@ -575,12 +577,16 @@ func IsGrokVideoStatusBillable(statusBody []byte) bool {
 	if !isOfficialGrokVideoStatusDone(statusBody) {
 		return false
 	}
+	if mod := gjson.GetBytes(statusBody, "video.respect_moderation"); mod.Type == gjson.False {
+		return false
+	}
 	return strings.TrimSpace(gjson.GetBytes(statusBody, "video.url").String()) != ""
 }
 
 func isOfficialGrokVideoStatusDone(statusBody []byte) bool {
-	// Official enum: pending | done | expired | failed.
-	return strings.EqualFold(strings.TrimSpace(gjson.GetBytes(statusBody, "status").String()), "done")
+	// Docs list pending | done | expired | failed; live xAI video status responses return "completed".
+	status := strings.TrimSpace(gjson.GetBytes(statusBody, "status").String())
+	return strings.EqualFold(status, "done") || strings.EqualFold(status, "completed")
 }
 
 // ExtractGrokVideoBillingFromStatusBody builds usage units from an official done status.

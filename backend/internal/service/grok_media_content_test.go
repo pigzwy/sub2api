@@ -383,6 +383,39 @@ func TestForwardGrokVideoStatusOffloadsAndAddsPresignedFields(t *testing.T) {
 	require.Empty(t, upstream.requests[1].Header.Get("Authorization"))
 }
 
+func TestForwardGrokVideoStatusOffloadsAndBillsOnCompletedStatus(t *testing.T) {
+	expiresAt := time.Unix(1786500000, 0).UTC()
+	storage := &memoryVideoStorage{expiresAt: expiresAt}
+	offload := videoOffloadTestService(newMemoryVideoOffloadStore(), storage, 1024)
+	statusBody := `{"status":"completed","model":"grok-imagine-video-1.5","progress":100,"video":{"url":"https://vidgen.x.ai/signed/task-live.mp4","duration":1,"respect_moderation":true},"usage":{"cost_in_usd_ticks":800000000}}`
+	upstream := &grokMediaContentUpstreamStub{responses: []*http.Response{
+		grokMediaContentStatusResponse(statusBody),
+		{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"video/mp4"}},
+			Body:       io.NopCloser(bytes.NewReader([]byte("mp4-bytes"))),
+		},
+	}}
+	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream, videoOffload: offload}
+	c, recorder := grokMediaContentTestContext(http.MethodGet, "https://api.example/v1/videos/task-live", nil)
+
+	result, err := svc.ForwardGrokMedia(
+		context.Background(), c, grokMediaContentTestAccount(),
+		GrokMediaEndpointVideoStatus, "task-live", nil, "",
+	)
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, 1, result.VideoCount)
+	require.Equal(t, 1, result.VideoDurationSeconds)
+	require.Equal(t, "grok-imagine-video-1.5", result.Model)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, "completed", gjson.Get(recorder.Body.String(), "status").String())
+	require.Equal(t, "/v1/videos/task-live/content", gjson.Get(recorder.Body.String(), "video.url").String())
+	require.Equal(t, "https://s3.example.test/videos/task-live.mp4?signed=1", gjson.Get(recorder.Body.String(), "video_url").String())
+	require.Equal(t, []byte("mp4-bytes"), storage.body)
+}
+
 func TestForwardGrokVideoStatusOffloadFailureKeepsCompletedResponse(t *testing.T) {
 	storage := &memoryVideoStorage{uploadErr: errors.New("object storage down"), expiresAt: time.Now().Add(time.Hour)}
 	offload := videoOffloadTestService(newMemoryVideoOffloadStore(), storage, 1024)

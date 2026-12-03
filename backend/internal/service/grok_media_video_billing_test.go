@@ -32,25 +32,35 @@ func TestGrokVideoPendingCreatedAtStampOnStoreShape(t *testing.T) {
 
 func TestIsGrokVideoStatusBillable(t *testing.T) {
 	t.Parallel()
-	// Official success: status=done + video.url
+	// Documented success: status=done + video.url
 	require.True(t, IsGrokVideoStatusBillable([]byte(`{
 		"status":"done",
 		"model":"grok-imagine-video-1.5",
 		"video":{"url":"https://vidgen.x.ai/x.mp4","duration":8,"respect_moderation":true}
 	}`)))
+	// Live xAI API success: status=completed + video.url
+	require.True(t, IsGrokVideoStatusBillable([]byte(`{
+		"status":"completed",
+		"model":"grok-imagine-video-1.5",
+		"progress":100,
+		"video":{"url":"https://vidgen.x.ai/x.mp4","duration":1,"respect_moderation":true},
+		"usage":{"cost_in_usd_ticks":800000000}
+	}`)))
 
-	// Official non-success states
+	// Non-success states
 	require.False(t, IsGrokVideoStatusBillable(nil))
 	require.False(t, IsGrokVideoStatusBillable([]byte(`{"status":"pending"}`)))
+	require.False(t, IsGrokVideoStatusBillable([]byte(`{"status":"in_progress","video":{"url":"https://vidgen.x.ai/x.mp4"}}`)))
 	require.False(t, IsGrokVideoStatusBillable([]byte(`{"status":"expired"}`)))
 	require.False(t, IsGrokVideoStatusBillable([]byte(`{"status":"failed"}`)))
-	// done without video.url is not billable
+	// done / completed without video.url is not billable
 	require.False(t, IsGrokVideoStatusBillable([]byte(`{"status":"done"}`)))
+	require.False(t, IsGrokVideoStatusBillable([]byte(`{"status":"completed","progress":100}`)))
+	// Moderation-blocked video is not billable even if a URL field is present
+	require.False(t, IsGrokVideoStatusBillable([]byte(`{"status":"completed","video":{"url":"https://vidgen.x.ai/x.mp4","respect_moderation":false}}`)))
 	// URL alone (legacy/non-official shapes) is not enough
 	require.False(t, IsGrokVideoStatusBillable([]byte(`{"url":"https://example.com/v.mp4"}`)))
 	require.False(t, IsGrokVideoStatusBillable([]byte(`{"download_url":"/v1/videos/task/content"}`)))
-	// "completed" is not the official enum value
-	require.False(t, IsGrokVideoStatusBillable([]byte(`{"status":"completed","video":{"url":"https://vidgen.x.ai/x.mp4"}}`)))
 }
 
 func TestExtractGrokVideoBillingFromStatusBodyPrefersUpstreamParams(t *testing.T) {
@@ -105,9 +115,23 @@ func TestExtractGrokVideoBillingRejectsNonDoneStatus(t *testing.T) {
 		pending, "req",
 	))
 	require.Nil(t, ExtractGrokVideoBillingFromStatusBody(
-		[]byte(`{"status":"completed","video":{"url":"https://vidgen.x.ai/x.mp4","duration":8}}`),
+		[]byte(`{"status":"in_progress","video":{"url":"https://vidgen.x.ai/x.mp4","duration":8}}`),
 		pending, "req",
 	))
+	require.Nil(t, ExtractGrokVideoBillingFromStatusBody(
+		[]byte(`{"status":"completed","video":{"url":"https://vidgen.x.ai/x.mp4","duration":8,"respect_moderation":false}}`),
+		pending, "req",
+	))
+
+	completed := ExtractGrokVideoBillingFromStatusBody(
+		[]byte(`{"status":"completed","model":"grok-imagine-video-1.5","progress":100,"video":{"url":"https://vidgen.x.ai/x.mp4","duration":1,"respect_moderation":true}}`),
+		pending, "req",
+	)
+	require.NotNil(t, completed)
+	require.Equal(t, 1, completed.VideoCount)
+	require.Equal(t, 1, completed.VideoDurationSeconds)
+	require.Equal(t, VideoBillingResolution720P, completed.VideoResolution)
+	require.Equal(t, "grok-imagine-video-1.5", completed.Model)
 }
 
 func TestGrokMediaUsageFromResponseVideoCreateDoesNotBill(t *testing.T) {
@@ -131,7 +155,7 @@ func TestGrokMediaUsageFromResponseVideoStatusBillsOnOfficialDone(t *testing.T) 
 	require.Equal(t, 9, meta.VideoDurationSeconds)
 	require.Equal(t, "grok-imagine-video-1.5", meta.Model)
 
-	// Official non-done must not set billable units.
+	// Non-terminal status must not set billable units.
 	pendingOnly := grokMediaUsageFromResponse(
 		GrokMediaEndpointVideoStatus,
 		GrokMediaRequestInfo{},
@@ -139,11 +163,13 @@ func TestGrokMediaUsageFromResponseVideoStatusBillsOnOfficialDone(t *testing.T) 
 	)
 	require.Equal(t, 0, pendingOnly.VideoCount)
 
-	// completed is not official done.
+	// Live xAI API returns status="completed" on success.
 	completed := grokMediaUsageFromResponse(
 		GrokMediaEndpointVideoStatus,
 		GrokMediaRequestInfo{},
-		[]byte(`{"status":"completed","video":{"url":"https://vidgen.x.ai/a.mp4","duration":9}}`),
+		[]byte(`{"status":"completed","model":"grok-imagine-video","progress":100,"video":{"url":"https://vidgen.x.ai/a.mp4","duration":1,"respect_moderation":true}}`),
 	)
-	require.Equal(t, 0, completed.VideoCount)
+	require.Equal(t, 1, completed.VideoCount)
+	require.Equal(t, 1, completed.VideoDurationSeconds)
+	require.Equal(t, "grok-imagine-video", completed.Model)
 }
