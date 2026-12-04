@@ -188,13 +188,17 @@ func (s *PaymentService) confirmPayment(ctx context.Context, in confirmPaymentIn
 	}
 	currency := PaymentOrderCurrency(o)
 	expectedExact := snapshotPayAmountExact(o.PayAmount, currency, snapshot)
-	if err := paymentAmountsMatch(in.paidExact, paid, expectedExact, o.PayAmount, currency); err != nil {
+	amountErr := paymentAmountsMatch(in.paidExact, paid, expectedExact, o.PayAmount, currency)
+	if infiniTradeNoBound(pk, expectedProviderKey) {
+		amountErr = infiniPaymentAmountsMatch(in.paidExact, paid, expectedExact, o.PayAmount, currency)
+	}
+	if amountErr != nil {
 		s.writeAuditLog(ctx, o.ID, "PAYMENT_AMOUNT_MISMATCH", pk, map[string]any{
 			"expected": expectedExact,
 			"paid":     firstNonEmpty(in.paidExact, strconv.FormatFloat(paid, 'f', -1, 64)),
 			"tradeNo":  tradeNo,
 		})
-		return paymentRejected(err)
+		return paymentRejected(amountErr)
 	}
 	if o.Status == OrderStatusCancelled {
 		s.writeAuditLog(ctx, o.ID, "PAYMENT_CANCELLED_ORDER", pk, map[string]any{
@@ -216,7 +220,7 @@ func (s *PaymentService) confirmPayment(ctx context.Context, in confirmPaymentIn
 			return nil
 		}
 	}
-	return s.toPaid(ctx, o, tradeNo, o.PayAmount, pk)
+	return s.toPaid(ctx, o, tradeNo, o.PayAmount, strings.TrimSpace(in.paidExact), expectedExact, currency, pk)
 }
 
 func infiniTradeNoBound(providerKey, expectedProviderKey string) bool {
@@ -255,7 +259,7 @@ func expectedNotificationProviderKey(registry *payment.Registry, orderPaymentTyp
 	return strings.TrimSpace(orderPaymentType)
 }
 
-func (s *PaymentService) toPaid(ctx context.Context, o *dbent.PaymentOrder, tradeNo string, paid float64, pk string) error {
+func (s *PaymentService) toPaid(ctx context.Context, o *dbent.PaymentOrder, tradeNo string, paid float64, confirmedExact, expectedExact, currency, pk string) error {
 	previousStatus := o.Status
 	now := time.Now()
 	c, err := s.entClient.PaymentOrder.Update().Where(
@@ -271,6 +275,8 @@ func (s *PaymentService) toPaid(ctx context.Context, o *dbent.PaymentOrder, trad
 	if c == 0 {
 		return s.alreadyProcessed(ctx, o)
 	}
+	hasRoundingDrift := confirmedExact != "" && expectedExact != "" &&
+		paymentAmountsMatch(confirmedExact, 0, expectedExact, 0, currency) != nil
 	if previousStatus == OrderStatusExpired {
 		slog.Info("order recovered from webhook payment success",
 			"orderID", o.ID,
@@ -278,14 +284,24 @@ func (s *PaymentService) toPaid(ctx context.Context, o *dbent.PaymentOrder, trad
 			"tradeNo", tradeNo,
 			"provider", pk,
 		)
-		s.writeAuditLog(ctx, o.ID, "ORDER_RECOVERED", pk, map[string]any{
+		recoveredDetail := map[string]any{
 			"previous_status": previousStatus,
 			"tradeNo":         tradeNo,
 			"paidAmount":      paid,
 			"reason":          "webhook payment success received after order " + previousStatus,
-		})
+		}
+		if hasRoundingDrift {
+			recoveredDetail["confirmedAmount"] = confirmedExact
+			recoveredDetail["expectedAmount"] = expectedExact
+		}
+		s.writeAuditLog(ctx, o.ID, "ORDER_RECOVERED", pk, recoveredDetail)
 	}
-	s.writeAuditLog(ctx, o.ID, "ORDER_PAID", pk, map[string]any{"tradeNo": tradeNo, "paidAmount": paid})
+	paidDetail := map[string]any{"tradeNo": tradeNo, "paidAmount": paid}
+	if hasRoundingDrift {
+		paidDetail["confirmedAmount"] = confirmedExact
+		paidDetail["expectedAmount"] = expectedExact
+	}
+	s.writeAuditLog(ctx, o.ID, "ORDER_PAID", pk, paidDetail)
 	return s.executeFulfillment(ctx, o.ID)
 }
 

@@ -18,6 +18,14 @@
 上游正式实现 > 上游后续安全修复 > 本地旧二开 > 历史兼容代码
 ```
 
+## 2026-12-05：Infini 稳定币结算分位尾差容差
+
+无数据库迁移、无前端改动。说明见 [FORK_FEATURES.md](./FORK_FEATURES.md) 第 18 节。
+
+- 背景：Infini 收银台以 USD 计价、链上 USDT/USDC 收款，上游把链上实收稳定币折回 USD 写入 `amount_confirmed` 时会出现 ±$0.01 级别的汇率/精度舍入尾差；此前 `confirmPayment` 对所有通道一律要求最小货币单位严格相等，导致 Infini 已确认 `paid` 的订单因 1 美分尾差触发 `PAYMENT_AMOUNT_MISMATCH` 拒单。
+- 改动：`payment_amount_match.go` 新增 `infiniPaymentAmountsMatch` 与 `infiniRoundingToleranceMinor`，仅在 `confirmPayment` 判定为 `infini` 通道时启用有界最小单位容差（`expectedMinor / 500` 即 `0.2%`，下限 `$0.02`、上限 `$0.50`，极小额不超过应付金额的 `10%`，并对超过两位小数的折算值先按币种精度四舍五入）。容差内履约仍按订单快照发放额度，若实收确认值与快照应付存在尾差，在 `ORDER_PAID` 与 `ORDER_RECOVERED` 审计日志追加 `confirmedAmount`、`expectedAmount`。Stripe、支付宝、微信、易支付、Airwallex 等法币通道及快照自检仍走原有严格相等的 `paymentAmountsMatch`。
+- 测试：`payment_amount_match_test.go` 新增 `TestInfiniPaymentAmountsMatchAllowsBoundedRoundingDrift`（小中大额 ±1 美分、亚美分四舍五入、整美元取整放行，以及少付/超上限多付/极小额穿透拒绝）；`payment_fulfillment_test.go` 新增 `TestInfiniPaidOrderFulfillsOnCentLevelRoundingDriftAndAuditsConfirmedAmount` 与 `TestNonInfiniOrderStillRejectsOneCentRoundingDrift`，原有 `TestInfiniLatePaymentRejectsUnderpayAndOverpay` 保持通过。
+
 ## 2026-12-02：合并上游 v0.2.27，内容审计排除账户改用上游实现
 
 从 `request-audit` 的 `ff00a753c` 合并 `upstream/main` 的 `4f41f253f`，共同祖先为 `f53641e53`（v0.2.26）。

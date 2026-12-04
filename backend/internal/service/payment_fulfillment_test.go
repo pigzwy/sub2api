@@ -1432,6 +1432,117 @@ func TestInfiniLatePaymentExpiredOrderFulfillsWhenConfirmedMatchesSnapshot(t *te
 	require.InDelta(t, 7.5, reloaded.PayAmount, 1e-8)
 }
 
+func TestInfiniPaidOrderFulfillsOnCentLevelRoundingDriftAndAuditsConfirmedAmount(t *testing.T) {
+	ctx := context.Background()
+	client := newPaymentConfigServiceTestClient(t)
+	ensurePaymentAuditOrderActionUniqueIndex(t, ctx, client)
+	order := createInfiniBalanceOrder(t, ctx, client, OrderStatusPending, 5059.99, 749.63, nil)
+
+	balance := 0.0
+	userRepo := &mockUserRepo{getByIDUser: &User{ID: order.UserID, Balance: 0}}
+	userRepo.updateBalanceFn = func(_ context.Context, id int64, amount float64) error {
+		require.Equal(t, order.UserID, id)
+		balance += amount
+		return nil
+	}
+	svc := &PaymentService{
+		entClient:     client,
+		userRepo:      userRepo,
+		redeemService: NewRedeemService(&paymentFulfillmentRedeemRepo{}, userRepo, nil, &paymentFulfillmentRedeemCacheStub{}, nil, client, nil, nil),
+	}
+
+	err := svc.HandlePaymentNotification(ctx, &payment.PaymentNotification{
+		TradeNo:     "ord-late",
+		OrderID:     order.OutTradeNo,
+		Amount:      749.64,
+		AmountExact: "749.64",
+		EventID:     "evt-rounding-over-1c",
+		Status:      payment.NotificationStatusSuccess,
+		Metadata: map[string]string{
+			"currency":          "USD",
+			"status":            "paid",
+			"event":             "order.completed",
+			"amount_exact":      "749.64",
+			"client_reference":  order.OutTradeNo,
+			"provider_order_id": "ord-late",
+		},
+	}, payment.TypeInfini)
+	require.NoError(t, err)
+	require.InDelta(t, 5059.99, balance, 1e-8)
+
+	reloaded, err := client.PaymentOrder.Get(ctx, order.ID)
+	require.NoError(t, err)
+	require.Equal(t, OrderStatusCompleted, reloaded.Status)
+	require.InDelta(t, 749.63, reloaded.PayAmount, 1e-8)
+
+	paidAudit, err := client.PaymentAuditLog.Query().
+		Where(
+			paymentauditlog.OrderIDEQ(strconv.FormatInt(order.ID, 10)),
+			paymentauditlog.ActionEQ("ORDER_PAID"),
+		).
+		Only(ctx)
+	require.NoError(t, err)
+	require.Contains(t, paidAudit.Detail, `"confirmedAmount":"749.64"`)
+	require.Contains(t, paidAudit.Detail, `"expectedAmount":"749.63"`)
+}
+
+func TestNonInfiniOrderStillRejectsOneCentRoundingDrift(t *testing.T) {
+	ctx := context.Background()
+	client := newPaymentConfigServiceTestClient(t)
+	ensurePaymentAuditOrderActionUniqueIndex(t, ctx, client)
+
+	user, err := client.User.Create().
+		SetEmail("stripe-" + strconv.FormatInt(time.Now().UnixNano(), 10) + "@example.com").
+		SetPasswordHash("hash").
+		SetUsername("stripe-user").
+		Save(ctx)
+	require.NoError(t, err)
+
+	order, err := client.PaymentOrder.Create().
+		SetUserID(user.ID).
+		SetUserEmail(user.Email).
+		SetUserName(user.Username).
+		SetAmount(50).
+		SetPayAmount(7.5).
+		SetFeeRate(0).
+		SetRechargeCode("PAY-STRIPE-" + strconv.FormatInt(time.Now().UnixNano(), 10)).
+		SetOutTradeNo("sub2_stripe_" + strconv.FormatInt(time.Now().UnixNano(), 10)).
+		SetPaymentType(payment.TypeStripe).
+		SetPaymentTradeNo("pi_1cent_short").
+		SetProviderKey(payment.TypeStripe).
+		SetOrderType(payment.OrderTypeBalance).
+		SetStatus(OrderStatusPending).
+		SetExpiresAt(time.Now().Add(time.Hour)).
+		SetClientIP("127.0.0.1").
+		SetSrcHost("api.example.com").
+		SetProviderSnapshot(map[string]any{
+			"schema_version": 3,
+			"provider_key":   payment.TypeStripe,
+			"currency":       "USD",
+			"package_amount": "50.00",
+			"credit_amount":  "50.00",
+			"pay_amount":     "7.50",
+			"fee_rate":       "0.0000",
+			"payment_type":   payment.TypeStripe,
+			"order_type":     payment.OrderTypeBalance,
+		}).
+		Save(ctx)
+	require.NoError(t, err)
+
+	svc := &PaymentService{entClient: client}
+	err = svc.HandlePaymentNotification(ctx, &payment.PaymentNotification{
+		TradeNo:     "pi_1cent_short",
+		OrderID:     order.OutTradeNo,
+		Amount:      7.49,
+		AmountExact: "7.49",
+		EventID:     "evt_stripe_1c",
+		Status:      payment.NotificationStatusSuccess,
+		Metadata:    map[string]string{"currency": "USD"},
+	}, payment.TypeStripe)
+	require.ErrorIs(t, err, ErrPaymentRejected)
+	require.ErrorContains(t, err, "amount mismatch")
+}
+
 func TestInfiniLatePaymentRejectsUnderpayAndOverpay(t *testing.T) {
 	ctx := context.Background()
 	client := newPaymentConfigServiceTestClient(t)
@@ -1664,7 +1775,7 @@ func createInfiniBalanceOrder(t *testing.T, ctx context.Context, client *dbent.C
 			"currency":       "USD",
 			"package_amount": "50.00",
 			"credit_amount":  decimalAmountString(credit, 2),
-			"pay_amount":     "7.50",
+			"pay_amount":     decimalAmountString(pay, 2),
 			"fee_rate":       "0.0000",
 			"fx_rate":        "6.6700",
 			"fx_converted":   true,

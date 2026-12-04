@@ -676,8 +676,9 @@ func infiniWebhookDecision(event infiniWebhookEvent) (status, amountExact string
 			return "", "", 0, fmt.Errorf("infini late_payment has non-payable status %s", eventStatus)
 		}
 		// Official late_payment keeps status=expired; amount_confirmed is the
-		// settled amount and may be partial. Fulfillment still exact-matches
-		// the order snapshot and rejects under/over pay.
+		// settled amount and may be partial. Fulfillment matches the order
+		// snapshot within Infini's minor-unit rounding tolerance and rejects
+		// partial or excess payments.
 		return payment.NotificationStatusSuccess, confirmedExact, confirmed, nil
 	case infiniEventExpired:
 		if confirmedErr == nil {

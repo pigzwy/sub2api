@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 |---|---|
-| 最近补录日期 | 2026-12-02（合并上游 v0.2.27；内容审计排除账户与热路径改用上游实现，仅保留 5 处审查修复；其余章节未作全量重审） |
+| 最近补录日期 | 2026-12-05（Infini 稳定币链上结算分位尾差容差，见第 18 节；此前 2026-12-02 合并上游 v0.2.27） |
 | 上游基线 | `4f41f253f`（版本文件 `0.2.27`，已合并入本分支） |
 | 与上述上游基线的共同祖先 | `4f41f253f` |
 | 差异规模 | 以以下重新核对命令为准 |
@@ -45,6 +45,8 @@ v0.2.3 采用上游 `236_group_model_allowlist_repair.sql` 修复旧列残留或
 独有 Realtime 账号测试和 GPT Image 测试兼容逻辑继续保留。
 
 ## 功能一览
+
+2026-12-05 Infini 稳定币通道支持链上结算分位尾差容差：Infini 将 USD 订单折算为链上 USDT/USDC 收款后再折回 `amount_confirmed`（USD）时可能产生 ±$0.01 等微小舍入尾差，履约金额校验对 Infini 放宽有界最小单位容差（`0.2%`，下限 `$0.02`、上限 `$0.50`，极小额不超过 `10%`），到账额度仍按快照发放并在 `ORDER_PAID` / `ORDER_RECOVERED` 审计日志记录 `confirmedAmount` 与 `expectedAmount`；Stripe、支付宝、微信、易支付等法币通道保持分位精确一致。见第 18 节。
 
 2026-11-28 全站界面主题统一为与官网（`web-pigcoder`）及 Studio（`pig-studio`）同源的极简「纸·墨·金」方案 B+：移除全局黄绿 `bg-mesh-gradient` 雾底、明黄 `shadow-glow` 与双色渐变按钮；画布与卡片对齐浅色暖纸（`#fafaf8` / 侧栏 `#f3f2ee` / 暖边 `#e7e5e0`）与深色黑曜午夜蓝（`#0a0f1a` / 侧栏 `#070b14` / 卡片 `#101724` / 边框 `#1f2b40`）；`gray` 仅暖化 `50–300` 保留 `400–950` 原冷灰；`primary` 浅/深底（`50/100/200/700/900/950`）改为暖石与深海中性以与 `amber` 告警语义完全分离，主按钮、全量胶囊开关（含未带 `role="switch"` 的圆角胶囊按钮与 `peer-checked:` 复选框开关）及步骤/勾选圆点采用浅色暖炭墨（`#201f1a`）/ 深色纯白反色（`#f8fafc` + `#0a0f1a`，含暗色按钮内 `.text-white` / `.border-white` 加载转圈自动反色），侧栏激活态保留左侧 `3px` 琥珀金锚点；同步修复 `DataTable.vue`、`SettingsView.vue`、`RelayPulseMatrix.vue`、`AliyunCaptchaWidget.vue` 中写死的暗灰 RGB 色差。字体保持 `Plus Jakarta Sans Variable` + `JetBrains Mono Variable`，并在 `style.css` 补齐 `.stat-value` 等全局 `tabular-nums` 与等宽关闭连字（`font-variant-ligatures: none`）。主要改动集中在 `frontend/tailwind.config.js`、`frontend/src/style.css`、`frontend/src/styles/theme-overrides.css`、`frontend/src/styles/onboarding.css`、`frontend/src/components/common/DataTable.vue` 及少量视图硬编码，合并注意见文末「上游合并冲突高发点」第 8 项。
 
@@ -987,8 +989,8 @@ Makefile 的 CI 白名单，覆盖分类切换、保留展示价格、隐藏不�
 - 后台「支付设置」启用 `infini`，再建 Infini 实例：Key ID、私钥（V2）或 Secret Key（旧版 HMAC，二者至少一项）、Webhook Secret、API Base（生产 `https://openapi.infini.money` / 沙箱 `https://openapi-sandbox.infini.money`）、法币币种（默认 USD）。
 - 实例配置了私钥时下单走 `POST /v2/acquiring/order`，按下文「认证」用 Ed25519 签名；只配了 Secret Key 时走旧版 `POST /v1/acquiring/order`，用 HMAC-SHA256 签 `keyId + METHOD path + date`；`client_reference` 是本站 `out_trade_no`。响应兼容官方扁平字段和 `{code,data}` 包一层；只有 `order_id` 时会再调 `/v1/acquiring/token/reissue` 取收银台。HTTP 200 的业务错误（`code/message/detail`）按失败处理，不再报成「missing order_id or checkout_url」。
 - 默认 `pay_methods=1`（链上加密/USDT）。Webhook：`POST /api/v1/payment/webhook/infini`，按 `timestamp.event_id.raw_body` 做 HMAC-SHA256 hex 验签（5 分钟时间窗，原始 body，禁止重序列化）。`event_id` 持久化去重。
-- Infini 官方 `order.late_payment` 的 `status` 仍是 `expired`，以 `amount_confirmed` 为准。足额到账必须履约；不足额/缺金额/币种不符拒绝履约并写审计。`order.expired` 仅在存在 `amount_confirmed` 时作为迟到账候选，禁止用应付 `amount` 冒充已付。
-- 下单写入 schema_version=3 金额快照（套餐/到账/实付/手续费/汇率/币种/通道/实例）。Webhook 按快照 `pay_amount` 做最小货币单位精确比对，配置变更不影响旧单。
+- Infini 官方 `order.late_payment` 的 `status` 仍是 `expired`，以 `amount_confirmed` 为准。足额到账（含下方稳定币折算尾差范围内）必须履约；不足额/超容差多付/缺金额/币种不符拒绝履约并写审计。`order.expired` 仅在存在 `amount_confirmed` 时作为迟到账候选，禁止用应付 `amount` 冒充已付。
+- 下单写入 schema_version=3 金额快照（套餐/到账/实付/手续费/汇率/币种/通道/实例）。因 Infini 将 USD 订单换算为链上稳定币并在入账后折回 USD `amount_confirmed` 时常出现 1 美分左右的汇率/精度舍入尾差，Infini 履约校验（Webhook 与主动查单统一经 `confirmPayment` → `infiniPaymentAmountsMatch`）允许有界最小货币单位容差：`expectedMinor / 500`（`0.2%`），下限 `2` 美分（`$0.02`）、上限 `50` 美分（`$0.50`），且不超过应付金额的 `10%`（防止极小额订单穿透），同时兼容上游返回超过两位小数的折算字符串先四舍五入到美分再比对。容差内履约仍按快照 `pay_amount` 与 `credit_amount` 入账，并在存在尾差时向 `ORDER_PAID`（及过期恢复的 `ORDER_RECOVERED`）审计日志追加 `confirmedAmount` 与 `expectedAmount` 供财务核对；非 Infini 法币通道继续调用 `paymentAmountsMatch` 做最小货币单位严格相等比对，配置变更不影响旧单。
 - 余额套餐仍按人民币数字定价。到账公式不变：`round(套餐 × 余额充值倍率 + 赠送, 2)`。支付宝/Stripe 不换算，也不要用全局倍率去“充当” USDT 汇率。
 - Infini/USDT 实付用独立设置 `USDT_USD_TO_CNY_RATE`（后台「USDT 余额换算汇率」）：`round(套餐 / 汇率, 2) + ceil(手续费)`。0 时回退 `SUBSCRIPTION_USD_TO_CNY_RATE`，方便存量只配了订阅汇率的站点。订阅 CNY 仍只看订阅汇率：`round(price × 汇率, 2)`。负数/NaN/Inf/超范围拒绝下单。
 - Infini 下单法币只允许 USD。`InfiniSettlementCurrency` 固定返回 USD，不会返回 USDT。实例币种填了 CNY/USDT/空/其它码时，QuoteOrder 和 CreateOrder 走同一套 `resolveOrderSettlementCurrency`，quote/checkout-info/快照/CreatePayment 一律 USD，并仍按套餐 ÷ 汇率换算。Infini 报 `40016 Unsupported order currency` 就是把 CNY 传上去了。
@@ -1025,13 +1027,15 @@ Webhook 验签是独立协议，未变。
 backend/internal/payment/provider/infini.go
 backend/internal/payment/provider/factory.go
 backend/internal/handler/payment_webhook_handler.go
+backend/internal/service/payment_amount_match.go
+backend/internal/service/payment_fulfillment.go
 frontend/src/components/payment/providerConfig.ts
 frontend/src/components/payment/RechargeCheckoutDialog.vue
 ```
 
 **测试**
 
-- 后端：`infini_test.go` 覆盖 v1 与 V2 签名（V2 以公钥验签并逐行比对签名串）、私钥解析与拒绝场景、V2 路径与空 body 摘要、两种查询返回形状、late_payment、过期查询、重放/篡改；履约测试覆盖金额精确比对、重复 event_id、并发回调与快照不一致。
+- 后端：`infini_test.go` 覆盖 v1 与 V2 签名（V2 以公钥验签并逐行比对签名串）、私钥解析与拒绝场景、V2 路径与空 body 摘要、两种查询返回形状、late_payment、过期查询、重放/篡改；`payment_amount_match_test.go` 与 `payment_fulfillment_test.go` 覆盖 Infini 分位舍入尾差放行与审计记录、超容差少付/多付拒绝、非 Infini 法币通道 1 美分偏差继续拒绝、重复 event_id、并发回调与快照不一致。
 - 前端：确认框展示后端 quote 的实付/到账/汇率；下单仍只传套餐金额。
 
 ## 19. 首输出异常保护与 Telegram 通知（2026-10-31）
