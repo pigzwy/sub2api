@@ -1318,7 +1318,7 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
 - 要接入 S3 之外的图片厂商，实现 `service.ImageStorage`（`Save(ctx, key, contentType, data) (url, error)`）即可；**视频转存另需实现 `service.VideoObjectStorage`**（`UploadVideo`，接收 `io.Reader`；外加 `PresignVideo`），**音频归档需实现 `service.AudioObjectStorage`**（方法集与 `ImageStorage` 相同，故 `*S3ImageStorage` 天然满足）。
 - 已完成的 Grok 视频使用独立的 `video_storage` 开关与 S3 目标，配置见本文件第 3 节。
 - 音频触发时机：`/v1/tts` 上游返回 <400 时，响应写回客户端后异步归档；`/stt`、`custom-voices`、realtime 一律不归档。
-- 视频触发时机：xAI 侧完成状态值为 `done`，第一次成功的 `GET /v1/videos/generations/{request_id}` 状态轮询会把上游视频以分片方式流式写入 `<prefix>` 下，然后在完成 JSON 里补上新的 `video_url` 与 `url_expires_at`。内容接口在该记录存在时重定向到新签发的预签名 URL；上传失败则保持原有的状态与内容透传行为不变。
+- 视频触发时机：xAI 侧完成状态值为 `done` 或线上实际返回的 `completed`（且 `video.respect_moderation` 不为 `false`），第一次成功的 `GET /v1/videos/generations/{request_id}`（或 `/v1/videos/{request_id}`）状态轮询会把上游视频以分片方式流式写入 `<prefix>` 下，然后在完成 JSON 里补上新的 `video_url` 与 `url_expires_at`。内容接口在该记录存在时重定向到新签发的预签名 URL；上传失败则保持原有的状态与内容透传行为不变。
 - 异步图片任务的平台支持范围本分支已扩展：除 OpenAI 与 Grok 外，**Gemini 分组以及已解析到 OpenAI/Grok/Gemini 的复合分组也可使用**（见本文件第 4、13 节）。上游文档中「Only OpenAI and Grok groups are supported」的表述对本分支不适用。
 
 ---
@@ -1373,6 +1373,12 @@ OAuth 也只有一个 `mcp` scope。客户端需要写类工具（如创建、�
     回归用例在 `content_moderation_account_gate_test.go`（`WSRetryAuditsRebuiltPayloadWithBareStringInput`、
     `WSRetryDoesNotReauditTurnAlreadyChecked`）与 `content_moderation_input_test.go`
     （`ResponsesBareStringItemExtracted`）。上游若自行修掉对应问题，直接采用上游实现并删除这里的差异。
+
+11. **Grok 异步视频完成状态计费与转存兼容**（2026-12-03）：上游 `service/grok_media.go` 的
+    `isOfficialGrokVideoStatusDone` 按文档仅接受 `"done"`，但 xAI 线上视频查询接口实际返回
+    `"status":"completed"`，会导致计费与对象存储转存均不触发。本分支在 `IsGrokVideoStatusBillable`
+    同时接受 `"done"` 与 `"completed"`（并拦截 `video.respect_moderation == false`），同步更新
+    `grok_media_video_billing_test.go` 与 `grok_media_content_test.go`。上游若自行修复，直接采用上游实现。
 
 **Go 版本升级必查 Dockerfile**：上游 v0.1.177 把 `backend/go.mod` 升到 1.26.6、四处 workflow 断言也同步改了，**但漏了三个 Dockerfile**（根 `Dockerfile`、`deploy/Dockerfile`、`backend/Dockerfile`），它们仍钉在 `golang:1.26.5-alpine`。官方 golang 镜像设了 `GOTOOLCHAIN=local`，容器里的 Go 低于 go.mod 要求时不会自动下载工具链，直接报 `go.mod requires go >= 1.26.6 (running go 1.26.5; GOTOOLCHAIN=local)`，镜像构建在 `go mod download` 一步失败。本分支已在 2026-08-15 修正为 1.26.6。
 注意上游 `DEV_GUIDE.md` 的升级指引只列了 go.mod 与四处 workflow 断言，**没有提 Dockerfile**——这正是它自己翻车的原因。合并任何带 Go 版本变更的上游代码时，务必执行：
